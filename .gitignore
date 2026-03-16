@@ -23,5 +23,5 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# Claude
+#Claude
 .Claude/

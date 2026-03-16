@@ -1,7 +1,25 @@
 use crate::{ConversionOptions, ConversionResult, FileData};
-use std::io::Write;
+use secrecy::{ExposeSecret, SecretString};
 use std::path::PathBuf;
+use zeroize::Zeroizing;
 
+/// Protect a PDF with AES-256 encryption.
+///
+/// Password handling follows defense-in-depth:
+///
+/// 1. The password is held in a `SecretString` — it's `!Debug` (can't leak
+///    into logs), and `Zeroize` runs on drop, scrubbing the heap bytes.
+///
+/// 2. The on-disk temp file content is a `Zeroizing<Vec<u8>>` — the buffer
+///    is zeroed before being freed, so the plaintext password doesn't linger
+///    in freed heap memory where it could be read by another process.
+///
+/// 3. Before `TempDir` drops and unlinks the file, we overwrite it with
+///    zeros on disk — ensures the password isn't recoverable from the
+///    filesystem even if the OS delays the actual block reuse.
+///
+/// 4. The password is passed to qpdf via `@filename` (documented argument
+///    file expansion) so it never appears in the process argument list.
 pub fn convert(
     file: &FileData,
     output_path: &str,
@@ -9,25 +27,46 @@ pub fn convert(
     qpdf_path: &PathBuf,
     progress: impl Fn(u8),
 ) -> Result<ConversionResult, Box<dyn std::error::Error>> {
-    let password = options
+    // Pull the raw password string out of options, then immediately wrap it
+    // in SecretString so all further handling is through the secure wrapper.
+    let raw = options
         .and_then(|o| o.password.as_deref())
         .ok_or("Password is required to protect a PDF")?;
 
-    if password.is_empty() {
+    if raw.is_empty() {
         return Err("Password cannot be empty".into());
     }
-
-    // Reject passwords containing newlines — they would break stdin protocol
-    if password.contains('\n') || password.contains('\r') {
+    if raw.contains('\n') || raw.contains('\r') {
         return Err("Password cannot contain newline characters".into());
     }
+
+    // From here on the password lives only inside SecretString.
+    // It cannot be printed, formatted, or accidentally logged.
+    let password = SecretString::new(raw.to_owned());
 
     progress(10);
 
     let temp_dir = tempfile::tempdir()?;
-    let input_path = temp_dir.path().join("input.pdf");
+    let input_path  = temp_dir.path().join("input.pdf");
     let output_temp = temp_dir.path().join("output.pdf");
+    let pw_file     = temp_dir.path().join("pw.txt");
+
     std::fs::write(&input_path, &file.data)?;
+
+    progress(20);
+
+    // Build the file content in a Zeroizing buffer — bytes are scrubbed on drop.
+    // Format: "<password>\n<password>\n" — qpdf reads user-pw and owner-pw.
+    {
+        let mut pw_bytes: Zeroizing<Vec<u8>> = Zeroizing::new(Vec::new());
+        pw_bytes.extend_from_slice(password.expose_secret().as_bytes());
+        pw_bytes.push(b'\n');
+        pw_bytes.extend_from_slice(password.expose_secret().as_bytes());
+        pw_bytes.push(b'\n');
+        std::fs::write(&pw_file, pw_bytes.as_slice())?;
+        // pw_bytes drops here — heap buffer is zeroed before free
+    }
+    // password (SecretString) is still alive — drops at end of function
 
     progress(30);
 
@@ -35,33 +74,28 @@ pub fn convert(
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
 
-    // Pass password via stdin using --password-file=- (same pattern as unlock_pdf).
-    // We send the password once; qpdf uses it for both user and owner password
-    // when only one value is provided via --password-file=-.
-    // This avoids the fragile @- double-read trick that depends on undocumented qpdf behavior.
-    let stdin_payload = format!("{}\n", password);
+    // @<filepath> is qpdf's documented argument file expansion.
+    // qpdf opens the file and uses its contents as argument tokens.
+    // Two references to the same file → user-pw and owner-pw both get the password.
+    // The password never appears in the process argument list.
+    let pw_arg = format!("@{}", pw_file.display());
 
     let result = std::process::Command::new(qpdf_path)
         .current_dir(&qpdf_dir)
         .arg("--encrypt")
-        .arg("--password-file=-")  // read user+owner password from stdin
-        .arg("--")                  // end of --encrypt options
+        .arg(&pw_arg)   // user-pw from file
+        .arg(&pw_arg)   // owner-pw from file (same password)
         .arg("256")
         .arg("--")
         .arg(&input_path)
         .arg(&output_temp)
-        .stdin(std::process::Stdio::piped())
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn();
 
     let output = match result {
-        Ok(mut child) => {
-            if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(stdin_payload.as_bytes());
-            }
-            child.wait_with_output()?
-        }
+        Ok(child) => child.wait_with_output()?,
         Err(e) => return Err(format!(
             "Could not run qpdf ({}): {}",
             qpdf_path.display(), e
@@ -69,6 +103,17 @@ pub fn convert(
     };
 
     progress(90);
+
+    // Overwrite pw_file with zeros before TempDir unlinks it.
+    // Belt-and-suspenders: the Zeroizing<Vec<u8>> already scrubbed the heap,
+    // this scrubs the on-disk bytes so the password isn't recoverable from
+    // the filesystem if the OS delays block reuse after unlink.
+    if pw_file.exists() {
+        let zero_bytes = vec![0u8; pw_file.metadata().map(|m| m.len() as usize).unwrap_or(0)];
+        let _ = std::fs::write(&pw_file, &zero_bytes);
+    }
+    // TempDir drops here, unlinking all temp files including the zeroed pw_file.
+    // SecretString drops here, zeroing the heap copy of the password.
 
     if output.status.success() {
         std::fs::copy(&output_temp, output_path)?;

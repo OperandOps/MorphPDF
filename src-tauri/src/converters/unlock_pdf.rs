@@ -1,7 +1,17 @@
 use crate::{ConversionOptions, ConversionResult, FileData};
+use secrecy::{ExposeSecret, SecretString};
 use std::io::Write;
 use std::path::PathBuf;
+use zeroize::Zeroizing;
 
+/// Remove password protection from a PDF.
+///
+/// Password handling follows the same defense-in-depth as protect_pdf:
+///
+/// 1. Password held in `SecretString` — `!Debug`, zeroed on drop.
+/// 2. Stdin payload built in `Zeroizing<Vec<u8>>` — heap bytes scrubbed on drop.
+/// 3. Password passed via stdin (`--password-file=-`) not CLI args — never
+///    visible in process listings.
 pub fn convert(
     file: &FileData,
     output_path: &str,
@@ -9,19 +19,21 @@ pub fn convert(
     qpdf_path: &PathBuf,
     progress: impl Fn(u8),
 ) -> Result<ConversionResult, Box<dyn std::error::Error>> {
-    let password = options
+    let raw = options
         .and_then(|o| o.password.as_deref())
         .unwrap_or("");
 
-    // Reject passwords containing newlines
-    if password.contains('\n') || password.contains('\r') {
+    if raw.contains('\n') || raw.contains('\r') {
         return Err("Password cannot contain newline characters".into());
     }
 
+    // Wrap in SecretString — !Debug, Zeroize on drop
+    let password = SecretString::new(raw.to_owned());
+
     progress(10);
 
-    let temp_dir = tempfile::tempdir()?;
-    let input_path = temp_dir.path().join("input.pdf");
+    let temp_dir    = tempfile::tempdir()?;
+    let input_path  = temp_dir.path().join("input.pdf");
     let output_temp = temp_dir.path().join("output.pdf");
     std::fs::write(&input_path, &file.data)?;
 
@@ -31,9 +43,13 @@ pub fn convert(
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
 
-    // Pass password via stdin — not as a CLI arg — to avoid process list exposure.
-    // qpdf reads password from stdin line 1 when --password-file=- is used.
-    let stdin_payload = format!("{}\n", password);
+    // Build stdin payload in a Zeroizing buffer — scrubbed on drop
+    let stdin_payload: Zeroizing<Vec<u8>> = Zeroizing::new({
+        let mut v = Vec::new();
+        v.extend_from_slice(password.expose_secret().as_bytes());
+        v.push(b'\n');
+        v
+    });
 
     let result = std::process::Command::new(qpdf_path)
         .current_dir(&qpdf_dir)
@@ -49,8 +65,10 @@ pub fn convert(
     let output = match result {
         Ok(mut child) => {
             if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(stdin_payload.as_bytes());
+                let _ = stdin.write_all(stdin_payload.as_slice());
+                // stdin closes here — qpdf gets EOF and reads the password
             }
+            // stdin_payload drops here — Zeroizing scrubs the heap bytes
             child.wait_with_output()?
         }
         Err(e) => return Err(format!(
@@ -58,6 +76,7 @@ pub fn convert(
             qpdf_path.display(), e
         ).into()),
     };
+    // password (SecretString) drops here — heap zeroed
 
     progress(90);
 
@@ -79,7 +98,8 @@ pub fn convert(
             .collect::<Vec<_>>()
             .join(" | ");
 
-        if combined.to_lowercase().contains("password") || combined.to_lowercase().contains("invalid") {
+        if combined.to_lowercase().contains("password")
+            || combined.to_lowercase().contains("invalid") {
             Err("Incorrect password.".into())
         } else if combined.is_empty() {
             Err(format!("qpdf exited with code {:?}", output.status.code()).into())

@@ -39,6 +39,10 @@ zip = "0.6"
 # Temp files
 tempfile = "3"
 
+# Secure memory handling — password zeroing on drop
+zeroize = { version = "1", features = ["derive"] }
+secrecy = { version = "0.8", features = ["alloc"] }
+
 # For password-protected PDF reading
 # lopdf handles basic encryption natively
 
