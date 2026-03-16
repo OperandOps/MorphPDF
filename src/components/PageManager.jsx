@@ -34,6 +34,7 @@ export default function PageManager({ tool, onBack }) {
   const [drag, setDrag]         = useState(false);
   const [loading, setLoading]   = useState(false);
   const [state, setState]       = useState('idle'); // idle | loaded | saving | done | error
+  const [progress, setProgress] = useState(0);
   const [result, setResult]     = useState(null);
   const [error, setError]       = useState('');
   const [nextId, setNextId]     = useState(1);
@@ -134,12 +135,24 @@ export default function PageManager({ tool, onBack }) {
     if (!fileRef || pages.length === 0) return;
     setState('saving');
     setError('');
+
+    let unlisten = null;
+    if (window.__TAURI__) {
+      const { listen } = await import('@tauri-apps/api/event');
+      unlisten = await listen('morph-progress', (event) => {
+        setProgress(Number(event.payload));
+      });
+    }
+
     try {
       const baseName = fileRef.name.replace(/\.pdf$/i, '');
       const savePath = await pickSave(`${baseName}_managed.pdf`);
-      if (!savePath) { setState('loaded'); return; }
+      if (!savePath) {
+        if (unlisten) unlisten();
+        setState('loaded');
+        return;
+      }
 
-      // Build page_order string: original page numbers in new order, 0 for blank
       const pageOrder = pages.map(p => p.originalPage).join(',');
 
       const res = await invokeCmd('manage_pages', {
@@ -148,9 +161,11 @@ export default function PageManager({ tool, onBack }) {
         options: { page_order: pageOrder },
       });
 
+      if (unlisten) unlisten();
       setState('done');
       setResult({ path: savePath, message: res.message });
     } catch (e) {
+      if (unlisten) unlisten();
       setError(e.message || 'Failed to save PDF');
       setState('loaded');
     }
@@ -388,7 +403,7 @@ export default function PageManager({ tool, onBack }) {
                     borderTopColor: 'white', borderRadius: '50%',
                     animation: 'spin 0.7s linear infinite', display: 'inline-block',
                   }} />
-                  Saving...
+                  {progress > 0 ? `${Math.round(progress)}%` : 'Saving...'}
                 </>
               ) : 'Save PDF'}
             </button>

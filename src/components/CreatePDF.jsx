@@ -30,17 +30,31 @@ export default function CreatePDF({ tool, onBack }) {
   const [pageCount, setPageCount] = useState(1);
   const [title, setTitle]         = useState('');
   const [state, setState]         = useState('idle'); // idle | creating | done | error
+  const [progress, setProgress]   = useState(0);
   const [result, setResult]       = useState(null);
   const [error, setError]         = useState('');
 
   const color = tool.color;
 
   const handleCreate = async () => {
-    setState('creating'); setError('');
+    setState('creating'); setError(''); setProgress(0);
+
+    let unlisten = null;
+    if (window.__TAURI__) {
+      const { listen } = await import('@tauri-apps/api/event');
+      unlisten = await listen('morph-progress', (event) => {
+        setProgress(Number(event.payload));
+      });
+    }
+
     try {
       const name = (title || `MorphPDF_${template}`).replace(/[^a-zA-Z0-9_\- ]/g, '');
       const savePath = await pickSave(`${name}.pdf`);
-      if (!savePath) { setState('idle'); return; }
+      if (!savePath) {
+        if (unlisten) unlisten();
+        setState('idle');
+        return;
+      }
 
       const res = await invokeCmd('create_pdf', {
         outputPath: savePath,
@@ -53,9 +67,11 @@ export default function CreatePDF({ tool, onBack }) {
         },
       });
 
+      if (unlisten) unlisten();
       setState('done');
       setResult({ path: savePath, message: res.message });
     } catch (e) {
+      if (unlisten) unlisten();
       setError(e.message || 'Failed to create PDF');
       setState('idle');
     }
@@ -224,7 +240,7 @@ export default function CreatePDF({ tool, onBack }) {
                     borderTopColor: 'white', borderRadius: '50%',
                     animation: 'spin 0.7s linear infinite', display: 'inline-block',
                   }} />
-                  Creating...
+                  {progress > 0 ? `${Math.round(progress)}%` : 'Creating...'}
                 </>
               ) : `Generate ${pageCount > 1 ? pageCount + ' Page ' : ''}PDF`}
             </button>

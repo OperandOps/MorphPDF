@@ -70,7 +70,10 @@ pub fn convert(
         if entry == 0 {
             // Insert a blank page — same size as first page
             let (pw, ph) = {
-                let first_id = *all_pages.get(&1).unwrap_or(all_pages.values().next().unwrap());
+                let first_id = all_pages.get(&1)
+                    .or_else(|| all_pages.values().next())
+                    .copied()
+                    .unwrap_or((1, 0));
                 get_page_dims(&doc, first_id)
             };
             let blank_id: ObjectId = (blank_counter, 0);

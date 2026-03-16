@@ -42,10 +42,6 @@ zip = "0.6"
 # Temp files
 tempfile = "3"
 
-# Error handling
-thiserror = "1"
-anyhow = "1"
-
 # For password-protected PDF reading
 # lopdf handles basic encryption natively
 
