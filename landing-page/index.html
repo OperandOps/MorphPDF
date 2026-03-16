@@ -128,6 +128,19 @@
   .tool-card h3 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
   .tool-card p { font-size: 13px; color: var(--text3); line-height: 1.45; }
 
+  /* How it works */
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; margin-top: 48px; }
+  .step {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 28px 24px; position: relative;
+  }
+  .step-num {
+    font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 2px;
+    color: var(--blue); margin-bottom: 14px; text-transform: uppercase;
+  }
+  .step h3 { font-size: 17px; font-weight: 700; margin-bottom: 8px; }
+  .step p { font-size: 14px; color: var(--text2); line-height: 1.55; }
+
   /* Comparison Table */
   .compare-table {
     width: 100%; border-collapse: collapse;
@@ -147,6 +160,15 @@
   .compare-table .check { color: var(--green); }
   .compare-table .cross { color: var(--rose); opacity: 0.6; }
   .compare-table .price-cell { font-family: 'DM Mono', monospace; }
+
+  /* FAQ */
+  .faq { margin-top: 48px; display: flex; flex-direction: column; gap: 2px; }
+  .faq-item {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 24px;
+  }
+  .faq-q { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+  .faq-a { font-size: 14px; color: var(--text2); line-height: 1.6; }
 
   /* CTA Section */
   .cta-section {
@@ -217,19 +239,20 @@
         One price. Forever.
       </h1>
       <p class="hero-sub">
-        Convert, merge, split, compress, protect — all running locally on your machine.
-        No subscriptions. No file uploads. No limits.
+        15 tools. Runs on your machine. Never touches a server.
+        No subscriptions. No uploads. No nonsense.
       </p>
     </div>
     <div class="hero-actions fade-up fade-up-d1">
       <a href="#buy"><button class="btn-buy">Download Now <span class="price">— $4.99</span></button></a>
-      <a href="#features"><button class="btn-demo">See all features ↓</button></a>
+      <a href="#features"><button class="btn-demo">See all 15 tools ↓</button></a>
     </div>
     <div class="hero-trust fade-up fade-up-d2">
       <span class="trust-item"><span class="trust-check">✓</span> 100% offline</span>
-      <span class="trust-item"><span class="trust-check">✓</span> Windows, Mac & Linux</span>
+      <span class="trust-item"><span class="trust-check">✓</span> Windows, Mac &amp; Linux</span>
       <span class="trust-item"><span class="trust-check">✓</span> One-time purchase</span>
-      <span class="trust-item"><span class="trust-check">✓</span> Free updates</span>
+      <span class="trust-item"><span class="trust-check">✓</span> Free updates forever</span>
+      <span class="trust-item"><span class="trust-check">✓</span> 30-day money-back guarantee</span>
     </div>
   </div>
 </section>
@@ -243,7 +266,7 @@
 
     <div class="tools-grid">
       <div class="tool-card"><div class="tc-icon">📄</div><h3>DOCX → PDF</h3><p>Convert Word documents to PDF with images and formatting preserved</p></div>
-      <div class="tool-card"><div class="tc-icon">📝</div><h3>PDF → DOCX</h3><p>Extract text from PDFs into editable Word documents</p></div>
+      <div class="tool-card"><div class="tc-icon">📝</div><h3>PDF → DOCX</h3><p>Extract text from PDFs into editable Word documents — best for text-heavy files</p></div>
       <div class="tool-card"><div class="tc-icon">🖼️</div><h3>Images → PDF</h3><p>Combine photos and images into a single PDF</p></div>
       <div class="tool-card"><div class="tc-icon">📸</div><h3>PDF → Images</h3><p>Extract each page as a high-quality PNG or JPG</p></div>
       <div class="tool-card"><div class="tc-icon">✨</div><h3>Create PDF</h3><p>Generate blank, lined, grid, or dot-grid PDFs from scratch</p></div>
@@ -261,8 +284,39 @@
   </div>
 </section>
 
+<!-- How it works -->
+<section class="section" style="background: rgba(255,255,255,0.01);" id="how">
+  <div class="container">
+    <div class="section-label">Simple by design</div>
+    <h2 class="section-title">How it works</h2>
+    <p class="section-sub">No learning curve. No account. No waiting.</p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">Step 01</div>
+        <h3>Buy once, download instantly</h3>
+        <p>Pay $4.99 via Gumroad. You'll receive a download link immediately by email — no account creation required. Download the installer for your platform.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">Step 02</div>
+        <h3>Install and open</h3>
+        <p>Run the installer (~10 MB). MorphPDF opens instantly — no setup wizard, no login, no activation code. Just open and go.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">Step 03</div>
+        <h3>Drop a file, get a result</h3>
+        <p>Pick a tool, drag your file in, choose your options, and hit the button. Done. The output saves wherever you choose on your machine.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">Updates</div>
+        <h3>Free updates, forever</h3>
+        <p>All v1.x updates are free. When a new version drops, you'll get a download link via the same Gumroad receipt email. No subscription, no auto-updater phoning home.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- Comparison -->
-<section class="section" id="compare" style="background: rgba(255,255,255,0.01);">
+<section class="section" id="compare">
   <div class="container">
     <div class="section-label">Why switch</div>
     <h2 class="section-title">Compare and save</h2>
@@ -323,11 +377,11 @@
             <td><span class="cross">✗</span></td>
           </tr>
           <tr>
-            <td>Convert + Merge + Split + Compress</td>
+            <td>Fully offline, no account</td>
             <td class="highlight"><span class="check">✓</span></td>
-            <td><span class="check">✓</span></td>
-            <td><span class="check">✓</span></td>
-            <td><span class="check">✓</span></td>
+            <td><span class="cross">✗</span></td>
+            <td><span class="cross">✗</span></td>
+            <td><span class="cross">✗</span></td>
           </tr>
           <tr>
             <td>No ads or upsells</td>
@@ -335,6 +389,13 @@
             <td><span class="check">✓</span></td>
             <td><span class="cross">✗</span></td>
             <td><span class="cross">✗</span></td>
+          </tr>
+          <tr>
+            <td>Free updates forever</td>
+            <td class="highlight"><span class="check">✓</span></td>
+            <td><span class="cross">✗ Subscription</span></td>
+            <td><span class="cross">✗ Subscription</span></td>
+            <td><span class="cross">✗ Subscription</span></td>
           </tr>
           <tr>
             <td>Installer size</td>
@@ -350,7 +411,7 @@
 </section>
 
 <!-- Privacy -->
-<section class="section">
+<section class="section" style="background: rgba(255,255,255,0.01);">
   <div class="container" style="text-align: center;">
     <div class="section-label">Your files, your business</div>
     <h2 class="section-title">Privacy by design</h2>
@@ -375,6 +436,51 @@
         <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">No telemetry</div>
         <div style="font-size: 13px; color: var(--text3);">We don't track anything</div>
       </div>
+      <div style="text-align: center;">
+        <div style="font-size: 36px; margin-bottom: 8px;">♾️</div>
+        <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">No file size limits</div>
+        <div style="font-size: 13px; color: var(--text3);">Process files of any size</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="section" id="faq">
+  <div class="container">
+    <div class="section-label">Questions</div>
+    <h2 class="section-title">Frequently asked</h2>
+    <p class="section-sub">Everything you need to know before buying.</p>
+
+    <div class="faq">
+      <div class="faq-item">
+        <div class="faq-q">What do I get for $4.99?</div>
+        <div class="faq-a">A permanent license to all 15 tools, on all platforms (Windows, macOS, Linux). One purchase covers up to 3 personal devices. All v1.x updates are included at no extra cost.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">How do I get updates?</div>
+        <div class="faq-a">When a new version is released, you'll get a new download link via the same Gumroad receipt email. No subscription required, no auto-updater, no account needed. Completely in your control.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">Does it need an internet connection?</div>
+        <div class="faq-a">Never. MorphPDF runs entirely on your machine. Once installed, it works offline forever. No license server, no activation check, no telemetry.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">I need it for my whole team — is there a business license?</div>
+        <div class="faq-a">Yes. Email <a href="mailto:hello@operandops.com">hello@operandops.com</a> for volume pricing. We offer team licenses for 5+ seats at a significant discount.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">What's the refund policy?</div>
+        <div class="faq-a">30-day money-back guarantee, no questions asked. Email <a href="mailto:hello@operandops.com">hello@operandops.com</a> and you'll get a full refund within 24 hours.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">How accurate is the PDF → DOCX conversion?</div>
+        <div class="faq-a">It extracts text reliably from most PDFs. Formatting, tables, and images are not preserved — the output is clean, editable text. For layout-heavy PDFs, results vary. It works best on text-heavy documents like reports, contracts, and articles.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">Who built this?</div>
+        <div class="faq-a">MorphPDF is built by <a href="https://operandops.com">OperandOps</a> — a small independent software company building fast, private, one-time-purchase tools. No VC funding, no ad revenue, no subscription traps.</div>
+      </div>
     </div>
   </div>
 </section>
@@ -385,13 +491,13 @@
     <div class="section-label">Ready?</div>
     <div class="cta-price">$4.99</div>
     <div class="cta-once">One-time purchase. All platforms. Free updates forever.</div>
-    <p style="color: var(--text2); font-size: 16px; max-width: 420px; margin: 0 auto 36px; line-height: 1.6;">
-      That's less than one month of any competitor's subscription.
-      And you get to keep it forever.
+    <p style="color: var(--text2); font-size: 16px; max-width: 460px; margin: 0 auto 36px; line-height: 1.6;">
+      Most people spend $4.99 on a coffee. This lasts forever.<br>
+      Less than one month of SmallPDF. You keep it for life.
     </p>
 
-    <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 40px;">
-      <!-- Replace these href values with your actual Gumroad/Paddle/Stripe links -->
+    <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 24px;">
+      <!-- Replace these href values with your actual Gumroad links -->
       <a href="#gumroad-link">
         <button class="btn-buy" style="font-size: 18px; padding: 18px 40px;">
           🪟 Download for Windows
@@ -409,8 +515,11 @@
       </a>
     </div>
 
-    <p style="color: var(--text3); font-size: 13px;">
+    <p style="color: var(--text3); font-size: 13px; margin-bottom: 12px;">
       30-day money-back guarantee · No questions asked
+    </p>
+    <p style="color: var(--text3); font-size: 13px;">
+      Need more than 3 seats? <a href="mailto:hello@operandops.com" style="color: var(--blue);">Contact us for team pricing →</a>
     </p>
   </div>
 </section>
@@ -418,9 +527,12 @@
 <!-- Footer -->
 <div class="container">
   <footer class="footer">
-    <div>© 2026 MorphPDF. All rights reserved.</div>
-    <div style="display: flex; gap: 20px;">
-      <a href="privacy.html" style="color: var(--text3);">Privacy Policy</a>
+    <div>
+      © 2026 MorphPDF / <a href="https://operandops.com" style="color: var(--text3);">OperandOps</a>. All rights reserved.
+    </div>
+    <div style="display: flex; gap: 20px; align-items: center;">
+      <a href="https://github.com/OperandOps/MorphPDF/issues" style="color: var(--text3);">Report a bug</a>
+      <a href="privacy.html" style="color: var(--text3);">Privacy</a>
       <a href="terms.html" style="color: var(--text3);">Terms</a>
       <a href="mailto:hello@operandops.com" style="color: var(--text3);">Support</a>
     </div>

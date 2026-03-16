@@ -33,7 +33,7 @@ export default function HomeScreen({ tools, onSelect }) {
             background: 'linear-gradient(135deg, #fff 0%, #a5b4fc 45%, #818cf8 75%, #c4b5fd 100%)',
             WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text',
           }}>
-            Morph any PDF into anything.
+            Every PDF tool you need.
           </span>
           <br />
           <span style={{ color: 'var(--text-secondary)', fontSize: '0.72em' }}>

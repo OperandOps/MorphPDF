@@ -350,7 +350,7 @@ export default function PageManager({ tool, onBack }) {
             </div>
 
             {/* Add blank page */}
-            <button onClick={addBlankPage} style={{
+            <button onClick={addBlankPage} title="Insert a blank page at the end of the list. Drag it to any position using the ↑↓ arrows." style={{
               width: '100%', background: 'rgba(255,255,255,0.02)',
               border: '1px dashed var(--border-medium)', borderRadius: 10,
               color: 'var(--text-muted)', padding: '10px', fontSize: 13,

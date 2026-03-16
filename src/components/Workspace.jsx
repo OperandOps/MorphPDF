@@ -226,6 +226,9 @@ function ToolOptions({ tool, options, setOpt }) {
   if (id === 'docx-to-pdf') {
     return <Note>Images and basic formatting are preserved. Complex tables and advanced layouts may simplify.</Note>;
   }
+  if (id === 'pdf-to-docx') {
+    return <Note>Text is extracted but formatting, tables, and images are not preserved. Works best on text-heavy PDFs.</Note>;
+  }
   if (id === 'img-to-pdf') {
     return (
       <Row>
