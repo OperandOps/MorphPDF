@@ -1,6 +1,6 @@
 [package]
 name = "MorphPDF"
-version = "1.0.0"
+version = "1.2.0"
 description = "All-in-One PDF Converter & Toolkit"
 authors = ["OperandOps"]
 license = "Proprietary"
@@ -32,9 +32,6 @@ image = "0.24"
 
 # PDF text extraction (pure Rust)
 pdf-extract = "0.7"
-
-# Compression (for PDF optimization)
-flate2 = "1.0"
 
 # ZIP archives (DOCX is a ZIP, also for multi-file output)
 zip = "0.6"

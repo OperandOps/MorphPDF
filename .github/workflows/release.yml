@@ -50,7 +50,7 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Install Linux dependencies
+      - name: Install Linux system dependencies
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
@@ -61,6 +61,65 @@ jobs:
             librsvg2-dev \
             patchelf
 
+      # ── Bundled binaries ───────────────────────────────────────────────────
+
+      - name: Provision binaries (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $binDir = "src-tauri/binaries"
+          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+
+          # ── qpdf ──────────────────────────────────────────────────────────
+          $qpdfVer = "11.9.1"
+          $qpdfUrl = "https://github.com/qpdf/qpdf/releases/download/v${qpdfVer}/qpdf-${qpdfVer}-msvc64.zip"
+          Invoke-WebRequest -Uri $qpdfUrl -OutFile "qpdf.zip"
+          Expand-Archive -Path "qpdf.zip" -DestinationPath "qpdf-release" -Force
+          $qpdfBin = Get-ChildItem -Recurse -Path "qpdf-release" -Filter "qpdf.exe" | Select-Object -First 1
+          Copy-Item $qpdfBin.FullName "$binDir/qpdf-x86_64-pc-windows-msvc.exe"
+          # Copy all DLLs from the same bin folder
+          Get-ChildItem -Path $qpdfBin.DirectoryName -Filter "*.dll" |
+            ForEach-Object { Copy-Item $_.FullName $binDir }
+
+          # ── pdftoppm (poppler) ─────────────────────────────────────────────
+          $popplerVer = "24.08.0"
+          $popplerUrl = "https://github.com/oschwartz10612/poppler-windows/releases/download/v${popplerVer}-0/Release-${popplerVer}-0.zip"
+          Invoke-WebRequest -Uri $popplerUrl -OutFile "poppler.zip"
+          Expand-Archive -Path "poppler.zip" -DestinationPath "poppler-release" -Force
+          $pdftoppmExe = Get-ChildItem -Recurse -Path "poppler-release" -Filter "pdftoppm.exe" | Select-Object -First 1
+          Copy-Item $pdftoppmExe.FullName "$binDir/pdftoppm-x86_64-pc-windows-msvc.exe"
+          # Copy all DLLs from the same bin folder
+          Get-ChildItem -Path $pdftoppmExe.DirectoryName -Filter "*.dll" |
+            ForEach-Object { Copy-Item $_.FullName $binDir }
+
+      - name: Provision binaries (macOS)
+        if: matrix.platform == 'macos-latest'
+        run: |
+          brew install qpdf poppler
+          mkdir -p src-tauri/binaries
+
+          # Detect target triple for naming
+          if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
+            TRIPLE="aarch64-apple-darwin"
+          else
+            TRIPLE="x86_64-apple-darwin"
+          fi
+
+          cp "$(which qpdf)"      "src-tauri/binaries/qpdf-${TRIPLE}"
+          cp "$(which pdftoppm)"  "src-tauri/binaries/pdftoppm-${TRIPLE}"
+          chmod +x src-tauri/binaries/*
+
+      - name: Provision binaries (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get install -y qpdf poppler-utils
+          mkdir -p src-tauri/binaries
+          cp "$(which qpdf)"      src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu
+          cp "$(which pdftoppm)"  src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
+          chmod +x src-tauri/binaries/*
+
+      # ── Build ──────────────────────────────────────────────────────────────
+
       - name: Install frontend dependencies
         run: npm ci
 
@@ -68,7 +127,6 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # macOS signing (set these in repo secrets)
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
