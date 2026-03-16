@@ -57,9 +57,8 @@ pub fn convert(
             let count = extract_embedded_images(&file.data, &images_dir)?;
             if count == 0 {
                 return Err(
-                    "Could not render this PDF to images.\n\n\
-                     If you built MorphPDF yourself, make sure pdftoppm is placed in \
-                     src-tauri/binaries/ (see the README there for download links)."
+                    "This PDF could not be converted to images. \
+                     It may be encrypted, corrupted, or in an unsupported format."
                         .into(),
                 );
             }

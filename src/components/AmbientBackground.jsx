@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 
 export default function AmbientBackground() {
   // Respect prefers-reduced-motion — skip animation on low-power/accessibility settings
-  const [animate, setAnimate] = useState(true);
+  const [animate, setAnimate] = useState(
+    () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
