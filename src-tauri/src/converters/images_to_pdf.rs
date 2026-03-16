@@ -12,6 +12,16 @@ pub fn convert(
     options: Option<&ConversionOptions>,
     progress: impl Fn(u8),
 ) -> Result<ConversionResult, Box<dyn std::error::Error>> {
+    // Guard against OOM — reject if total image data exceeds 500MB
+    const MAX_TOTAL_BYTES: usize = 500 * 1024 * 1024;
+    let total_bytes: usize = files.iter().map(|f| f.data.len()).sum();
+    if total_bytes > MAX_TOTAL_BYTES {
+        return Err(format!(
+            "Total image size ({:.0} MB) exceeds the 500 MB limit. \
+             Split the images into smaller batches.",
+            total_bytes as f64 / (1024.0 * 1024.0)
+        ).into());
+    }
     let page_size = options
         .and_then(|o| o.page_size.as_deref())
         .unwrap_or("a4");

@@ -8,14 +8,19 @@ use zip::ZipWriter;
 
 /// Convert PDF pages to images.
 ///
+/// `pdftoppm_path` is resolved by the caller via `resolve_pdftoppm()` in main.rs
+/// using Tauri's AppHandle — same pattern as qpdf. This ensures correct resolution
+/// across all platforms including macOS app bundles and Linux installs.
+///
 /// Strategy (in order of preference):
-/// 1. Bundled pdftoppm — always available in MorphPDF installs
+/// 1. Bundled pdftoppm via resolved path
 /// 2. System pdftoppm / mutool / ghostscript — dev / custom installs
 /// 3. Embedded image extraction — fallback for image-only PDFs
 pub fn convert(
     file: &FileData,
     output_path: &str,
     options: Option<&ConversionOptions>,
+    pdftoppm_path: &PathBuf,
     progress: impl Fn(u8),
 ) -> Result<ConversionResult, Box<dyn std::error::Error>> {
     let format = options.and_then(|o| o.format.as_deref()).unwrap_or("png");
@@ -35,12 +40,9 @@ pub fn convert(
 
     progress(20);
 
-    // Resolve bundled pdftoppm path
-    let bundled_pdftoppm = resolve_pdftoppm();
-
     let render_result =
-        // 1. Try bundled binary first
-        try_pdftoppm_path(&bundled_pdftoppm, &pdf_path, &images_dir, format, dpi)
+        // 1. Try the AppHandle-resolved bundled binary first
+        try_pdftoppm_path(pdftoppm_path, &pdf_path, &images_dir, format, dpi)
         // 2. System PATH pdftoppm
         .or_else(|_| try_pdftoppm_path(&PathBuf::from("pdftoppm"), &pdf_path, &images_dir, format, dpi))
         // 3. mutool
@@ -48,8 +50,8 @@ pub fn convert(
         // 4. ghostscript
         .or_else(|_| try_ghostscript(&pdf_path, &images_dir, format, dpi));
 
-    let page_count = match render_result {
-        Ok(count) => count,
+    let (page_count, fallback_warning) = match render_result {
+        Ok(count) => (count, false),
         Err(_) => {
             // Last resort: extract raw embedded images
             let count = extract_embedded_images(&file.data, &images_dir)?;
@@ -61,7 +63,7 @@ pub fn convert(
                         .into(),
                 );
             }
-            count
+            (count, true)
         }
     };
 
@@ -94,45 +96,23 @@ pub fn convert(
     Ok(ConversionResult {
         success: true,
         output_path: output_path.to_string(),
-        message: format!(
-            "Extracted {} page{} as {} images",
-            page_count,
-            if page_count > 1 { "s" } else { "" },
-            format.to_uppercase()
-        ),
+        message: if fallback_warning {
+            format!(
+                "Extracted {} embedded image{} as {} — note: page renderer was unavailable so only \
+                 images embedded in the PDF were extracted, not full page renders",
+                page_count,
+                if page_count > 1 { "s" } else { "" },
+                format.to_uppercase()
+            )
+        } else {
+            format!(
+                "Extracted {} page{} as {} images",
+                page_count,
+                if page_count > 1 { "s" } else { "" },
+                format.to_uppercase()
+            )
+        },
     })
-}
-
-// ─── Binary resolution ────────────────────────────────────────────────────────
-
-fn resolve_pdftoppm() -> PathBuf {
-    let bin_name = if cfg!(target_os = "windows") { "pdftoppm.exe" } else { "pdftoppm" };
-
-    // Production: Tauri places externalBin next to the app exe.
-    // We can't call app_handle here (no access in converter), so we walk
-    // relative to the current exe path.
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(exe_dir) = exe.parent() {
-            let candidate = exe_dir.join(bin_name);
-            if candidate.exists() { return candidate; }
-        }
-    }
-
-    // Dev: check src-tauri/binaries/ relative to CARGO_MANIFEST_DIR
-    let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("binaries")
-        .join(format!(
-            "pdftoppm-{}{}",
-            if cfg!(target_os = "windows") { "x86_64-pc-windows-msvc" }
-            else if cfg!(target_os = "macos") { "aarch64-apple-darwin" }
-            else { "x86_64-unknown-linux-gnu" },
-            if cfg!(target_os = "windows") { ".exe" } else { "" }
-        ));
-
-    if dev_path.exists() { return dev_path; }
-
-    // Fallback: system PATH
-    PathBuf::from(bin_name)
 }
 
 // ─── Renderer functions ───────────────────────────────────────────────────────

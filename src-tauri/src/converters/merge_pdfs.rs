@@ -74,14 +74,17 @@ fn merge_into(
         dest.objects.insert(new_id, shifted);
     }
 
-    // ── Get dest page tree ID ─────────────────────────────────────────────────
+    // ── Validate that source has at least one page before wiring ─────────────
+    let src_pages = src.get_pages();
+    if src_pages.is_empty() {
+        return Err("Source PDF has no pages and cannot be merged".into());
+    }
     let dest_pages_id: ObjectId = {
         let catalog = dest.catalog()?;
         catalog.get(b"Pages")?.as_reference()?
     };
 
     // ── Append source pages to dest's page tree ───────────────────────────────
-    let src_pages = src.get_pages();
     let mut page_nums: Vec<u32> = src_pages.keys().cloned().collect();
     page_nums.sort();
 

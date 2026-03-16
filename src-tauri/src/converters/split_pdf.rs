@@ -36,7 +36,7 @@ pub fn convert(
         .and_then(|o| o.pages.as_deref())
         .unwrap_or("all");
 
-    let page_nums = parse_page_spec(page_spec, total_pages)?;
+    let page_nums = crate::converters::page_spec::parse(page_spec, total_pages)?;
 
     // ── Find structural object IDs to rebuild fresh in each output ────────────
     let src_catalog_id: ObjectId = doc.trailer.get(b"Root")?.as_reference()?;
@@ -124,52 +124,4 @@ pub fn convert(
             total_pages
         ),
     })
-}
-
-/// Parse page specifications like "1-3,5,7-9" or "all"
-fn parse_page_spec(spec: &str, total: u32) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
-    if spec.trim().eq_ignore_ascii_case("all") || spec.trim().is_empty() {
-        return Ok((1..=total).collect());
-    }
-
-    let mut pages = Vec::new();
-
-    for part in spec.split(',') {
-        let part = part.trim();
-        if part.contains('-') {
-            let bounds: Vec<&str> = part.split('-').collect();
-            if bounds.len() == 2 {
-                let start: u32 = bounds[0].trim().parse()
-                    .map_err(|_| format!("Invalid page number: '{}'", bounds[0].trim()))?;
-                let end: u32 = bounds[1].trim().parse()
-                    .map_err(|_| format!("Invalid page number: '{}'", bounds[1].trim()))?;
-
-                if start < 1 || end > total || start > end {
-                    return Err(format!(
-                        "Invalid range {}-{} (document has {} pages)", start, end, total
-                    ).into());
-                }
-
-                for p in start..=end {
-                    if !pages.contains(&p) {
-                        pages.push(p);
-                    }
-                }
-            }
-        } else {
-            let p: u32 = part.parse()
-                .map_err(|_| format!("Invalid page number: '{}'", part))?;
-            if p < 1 || p > total {
-                return Err(format!(
-                    "Page {} out of range (document has {} pages)", p, total
-                ).into());
-            }
-            if !pages.contains(&p) {
-                pages.push(p);
-            }
-        }
-    }
-
-    pages.sort();
-    Ok(pages)
 }

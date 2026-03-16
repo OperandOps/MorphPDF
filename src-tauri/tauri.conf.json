@@ -19,7 +19,13 @@
       },
       "fs": {
         "all": true,
-        "scope": ["**"]
+        "scope": [
+          "$HOME/**",
+          "$DESKTOP/**",
+          "$DOWNLOAD/**",
+          "$DOCUMENT/**",
+          "$TEMP/**"
+        ]
       },
       "shell": {
         "all": false,
@@ -29,7 +35,10 @@
     "bundle": {
       "active": true,
       "targets": "all",
-      "externalBin": ["binaries/qpdf", "binaries/pdftoppm"],
+      "externalBin": [
+        "binaries/qpdf",
+        "binaries/pdftoppm"
+      ],
       "identifier": "com.morphpdf.app",
       "icon": [
         "icons/32x32.png",
@@ -38,9 +47,9 @@
         "icons/icon.icns",
         "icons/icon.ico"
       ],
-      "copyright": "© 2026 MorphPDF. All rights reserved.",
+      "copyright": "\u00a9 2026 MorphPDF. All rights reserved.",
       "shortDescription": "All-in-One PDF Morpher",
-      "longDescription": "Morph between PDF, Word, and image formats — fast, secure, and entirely on your device.",
+      "longDescription": "Morph between PDF, Word, and image formats \u2014 fast, secure, and entirely on your device.",
       "windows": {
         "wix": {
           "language": "en-US"
@@ -54,7 +63,7 @@
       }
     },
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost"
     },
     "windows": [
       {

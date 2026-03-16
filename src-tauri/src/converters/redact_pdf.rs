@@ -21,7 +21,7 @@ pub fn convert(
     let total = all_pages.len() as u32;
 
     let page_spec = options.and_then(|o| o.pages.as_deref()).unwrap_or("all");
-    let target = parse_page_spec(page_spec, total)?;
+    let target = crate::converters::page_spec::parse(page_spec, total)?;
 
     let page_ids: Vec<(u32, ObjectId)> = all_pages
         .iter()
@@ -116,26 +116,4 @@ fn get_page_dims(doc: &Document, page_id: ObjectId) -> (f64, f64) {
 
 fn obj_f64(o: &Object) -> f64 {
     match o { Object::Integer(n) => *n as f64, Object::Real(n) => *n as f64, _ => 0.0 }
-}
-
-fn parse_page_spec(spec: &str, total: u32) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
-    if spec.trim().eq_ignore_ascii_case("all") || spec.trim().is_empty() {
-        return Ok((1..=total).collect());
-    }
-    let mut pages = Vec::new();
-    for part in spec.split(',') {
-        let part = part.trim();
-        if part.contains('-') {
-            let b: Vec<&str> = part.split('-').collect();
-            if b.len() == 2 {
-                let s: u32 = b[0].trim().parse()?;
-                let e: u32 = b[1].trim().parse()?;
-                for p in s..=e.min(total) { if !pages.contains(&p) { pages.push(p); } }
-            }
-        } else {
-            let p: u32 = part.parse()?;
-            if p >= 1 && p <= total && !pages.contains(&p) { pages.push(p); }
-        }
-    }
-    Ok(pages)
 }

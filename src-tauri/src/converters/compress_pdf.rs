@@ -7,6 +7,15 @@ pub fn convert(
     options: Option<&ConversionOptions>,
     progress: impl Fn(u8),
 ) -> Result<ConversionResult, Box<dyn std::error::Error>> {
+    // Guard against OOM — compress works by loading the full document twice
+    // (original + recompressed). Reject files over 500MB to prevent OOM.
+    const MAX_BYTES: usize = 500 * 1024 * 1024;
+    if file.data.len() > MAX_BYTES {
+        return Err(format!(
+            "File size ({:.0} MB) exceeds the 500 MB compression limit.",
+            file.data.len() as f64 / (1024.0 * 1024.0)
+        ).into());
+    }
     let original_size = file.data.len();
     progress(10);
 

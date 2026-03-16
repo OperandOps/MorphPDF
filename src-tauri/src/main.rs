@@ -105,6 +105,40 @@ fn resolve_qpdf(app: &tauri::AppHandle) -> std::path::PathBuf {
     std::path::PathBuf::from(bin_name)
 }
 
+/// Resolve the bundled pdftoppm binary path.
+/// Same pattern as resolve_qpdf — uses AppHandle for production,
+/// falls back to dev binaries dir, then system PATH.
+fn resolve_pdftoppm(app: &tauri::AppHandle) -> std::path::PathBuf {
+    let bin_name = if cfg!(target_os = "windows") { "pdftoppm.exe" } else { "pdftoppm" };
+
+    // Production: Tauri places externalBin next to the app resource dir
+    if let Some(path) = app.path_resolver().resolve_resource(format!("binaries/{}", bin_name)) {
+        if path.exists() {
+            return path;
+        }
+    }
+
+    // Dev fallback — src-tauri/binaries with target triple naming
+    let triple = if cfg!(target_os = "windows") {
+        "x86_64-pc-windows-msvc"
+    } else if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") { "aarch64-apple-darwin" } else { "x86_64-apple-darwin" }
+    } else {
+        "x86_64-unknown-linux-gnu"
+    };
+    let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
+    let dev_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("binaries")
+        .join(format!("pdftoppm-{}{}", triple, ext));
+
+    if dev_path.exists() {
+        return dev_path;
+    }
+
+    // Last resort: system PATH
+    std::path::PathBuf::from(bin_name)
+}
+
 // ─── Conversion Commands ──────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -146,12 +180,14 @@ async fn convert_images_to_pdf(
 #[tauri::command]
 async fn convert_pdf_to_images(
     window: tauri::Window,
+    app_handle: tauri::AppHandle,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
     require_refs(&file_refs)?;
     let files = load_refs(&file_refs)?;
     let progress = make_progress(&window);
-    converters::pdf_to_images::convert(&files[0], &output_path, options.as_ref(), progress)
+    let pdftoppm_path = resolve_pdftoppm(&app_handle);
+    converters::pdf_to_images::convert(&files[0], &output_path, options.as_ref(), &pdftoppm_path, progress)
         .map_err(|e| e.to_string())
 }
 

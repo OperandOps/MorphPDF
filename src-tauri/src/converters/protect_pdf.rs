@@ -1,4 +1,5 @@
 use crate::{ConversionOptions, ConversionResult, FileData};
+use std::io::Write;
 use std::path::PathBuf;
 
 pub fn convert(
@@ -16,6 +17,11 @@ pub fn convert(
         return Err("Password cannot be empty".into());
     }
 
+    // Reject passwords containing newlines — they would break stdin protocol
+    if password.contains('\n') || password.contains('\r') {
+        return Err("Password cannot contain newline characters".into());
+    }
+
     progress(10);
 
     let temp_dir = tempfile::tempdir()?;
@@ -25,53 +31,66 @@ pub fn convert(
 
     progress(30);
 
-    // Set working directory to the qpdf folder so Windows finds the DLLs
     let qpdf_dir = qpdf_path.parent()
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
 
+    // Pass password via stdin to avoid exposure in process list.
+    // qpdf reads user-pw and owner-pw as two lines from stdin when
+    // --password-file=- is used (qpdf >= 10.4). Both are the same password.
+    let stdin_payload = format!("{}\n{}\n", password, password);
+
     let result = std::process::Command::new(qpdf_path)
         .current_dir(&qpdf_dir)
         .arg("--encrypt")
-        .arg(password)
-        .arg(password)
+        .arg("@-")   // user password from stdin line 1
+        .arg("@-")   // owner password from stdin line 2
         .arg("256")
         .arg("--")
         .arg(&input_path)
         .arg(&output_temp)
-        .output();
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn();
 
-    progress(90);
-
-    match result {
-        Ok(output) if output.status.success() => {
-            std::fs::copy(&output_temp, output_path)?;
-            progress(100);
-            Ok(ConversionResult {
-                success: true,
-                output_path: output_path.to_string(),
-                message: "PDF protected with AES-256 encryption".to_string(),
-            })
+    let output = match result {
+        Ok(mut child) => {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(stdin_payload.as_bytes());
+            }
+            child.wait_with_output()?
         }
-        Ok(output) => {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let detail = [stderr.trim(), stdout.trim()]
-                .iter()
-                .filter(|s| !s.is_empty())
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" | ");
-            let msg = if detail.is_empty() {
-                format!("qpdf exited with code {:?}", output.status.code())
-            } else {
-                detail
-            };
-            Err(msg.into())
-        }
-        Err(e) => Err(format!(
+        Err(e) => return Err(format!(
             "Could not run qpdf ({}): {}",
             qpdf_path.display(), e
         ).into()),
+    };
+
+    progress(90);
+
+    if output.status.success() {
+        std::fs::copy(&output_temp, output_path)?;
+        progress(100);
+        Ok(ConversionResult {
+            success: true,
+            output_path: output_path.to_string(),
+            message: "PDF protected with AES-256 encryption".to_string(),
+        })
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let detail = [stderr.trim(), stdout.trim()]
+            .iter()
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let msg = if detail.is_empty() {
+            format!("qpdf exited with code {:?}", output.status.code())
+        } else {
+            detail
+        };
+        Err(msg.into())
     }
 }

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 
 // ─── Tauri Bridge ───────────────────────────────────────────────────────────
 
@@ -409,14 +409,31 @@ export default function Workspace({ conversion: tool, onBack }) {
     return state !== 'converting';
   };
 
+  const unlistenRef = React.useRef(null);
+
+  // Guarantee listener cleanup if component unmounts mid-conversion
+  useEffect(() => {
+    return () => {
+      if (unlistenRef.current) {
+        unlistenRef.current();
+        unlistenRef.current = null;
+      }
+    };
+  }, []);
+
   const handleConvert = useCallback(async () => {
     if (!canConvert()) return;
 
-    // Set up real progress listener before invoking
-    let unlisten = null;
+    const cleanup = () => {
+      if (unlistenRef.current) {
+        unlistenRef.current();
+        unlistenRef.current = null;
+      }
+    };
+
     if (window.__TAURI__) {
       const { listen } = await import('@tauri-apps/api/event');
-      unlisten = await listen('morph-progress', (event) => {
+      unlistenRef.current = await listen('morph-progress', (event) => {
         setProgress(Number(event.payload));
       });
     }
@@ -428,8 +445,8 @@ export default function Workspace({ conversion: tool, onBack }) {
       const outputName = `${baseName}_${tool.id.replace(/-/g, '_')}${tool.outputExt}`;
       const savePath = await pickSaveLocation(outputName);
       if (!savePath) {
+        cleanup();
         setState('idle');
-        if (unlisten) unlisten();
         return;
       }
 
@@ -439,15 +456,13 @@ export default function Workspace({ conversion: tool, onBack }) {
         options,
       });
 
-      // Tear down listener immediately — no more events expected
-      if (unlisten) unlisten();
-
+      cleanup();
       setProgress(100);
       setState('done');
       setResult({ path: savePath, message: res.message });
 
     } catch (err) {
-      if (unlisten) unlisten();
+      cleanup();
       setState('error');
       setError(err.message || err.toString() || 'Something went wrong');
     }

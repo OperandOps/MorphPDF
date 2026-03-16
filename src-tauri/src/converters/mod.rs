@@ -1,3 +1,4 @@
+pub mod page_spec;
 pub mod docx_to_pdf;
 pub mod pdf_to_docx;
 pub mod images_to_pdf;
@@ -15,3 +16,6 @@ pub mod watermark_pdf;
 pub mod redact_pdf;
 pub mod add_page_numbers;
 pub mod manage_pages;
+// Tests
+#[cfg(test)]
+mod tests;
