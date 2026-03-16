@@ -25,3 +25,6 @@ npm-debug.log*
 
 #Claude
 .Claude/
+
+# tauri
+Key/.tauri/
