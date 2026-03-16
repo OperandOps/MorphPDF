@@ -27,6 +27,28 @@
   --shadow-glow-violet: 0 0 20px rgba(139,92,246,0.15);
 }
 
+/* ─── Light Mode ─── */
+[data-theme="light"] {
+  --bg-deep: #f0f0f5;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f7f7fb;
+  --bg-hover: #ededf5;
+  --border-subtle: rgba(0,0,0,0.07);
+  --border-medium: rgba(0,0,0,0.13);
+  --border-focus: rgba(79,124,247,0.5);
+  --text-primary: rgba(0,0,0,0.88);
+  --text-secondary: rgba(0,0,0,0.5);
+  --text-muted: rgba(0,0,0,0.35);
+  --shadow-lg: 0 12px 40px rgba(0,0,0,0.12);
+  --shadow-glow-blue: 0 0 20px rgba(79,124,247,0.1);
+  --shadow-glow-violet: 0 0 20px rgba(139,92,246,0.1);
+}
+
+/* Smooth theme transitions */
+*, *::before, *::after {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.15s ease;
+}
+
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }

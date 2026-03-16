@@ -13,6 +13,14 @@ pub fn convert(
     progress: impl Fn(u8),
 ) -> Result<ConversionResult, Box<dyn std::error::Error>> {
     progress(5);
+    // Guard against OOM — reject files over 500MB before loading
+    const MAX_BYTES: usize = 500 * 1024 * 1024;
+    if file.data.len() > MAX_BYTES {
+        return Err(format!(
+            "File too large ({:.0} MB). MorphPDF handles files up to 500 MB.",
+            file.data.len() as f64 / (1024.0 * 1024.0)
+        ).into());
+    }
     let mut doc = Document::load_mem(&file.data)?;
 
     let rotation = options

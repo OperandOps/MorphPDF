@@ -17,6 +17,14 @@ pub fn convert(
     let start_number = options.and_then(|o| o.start_number).unwrap_or(1);
 
     progress(10);
+    // Guard against OOM — reject files over 500MB before loading
+    const MAX_BYTES: usize = 500 * 1024 * 1024;
+    if file.data.len() > MAX_BYTES {
+        return Err(format!(
+            "File too large ({:.0} MB). MorphPDF handles files up to 500 MB.",
+            file.data.len() as f64 / (1024.0 * 1024.0)
+        ).into());
+    }
     let mut doc = Document::load_mem(&file.data)?;
 
     let font_id = add_font(&mut doc, b"Helvetica");

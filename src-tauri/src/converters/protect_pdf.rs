@@ -45,6 +45,14 @@ pub fn convert(
     let password = SecretString::new(raw.to_owned());
 
     progress(10);
+    // Guard against OOM — reject files over 500MB before loading
+    const MAX_BYTES: usize = 500 * 1024 * 1024;
+    if file.data.len() > MAX_BYTES {
+        return Err(format!(
+            "File too large ({:.0} MB). MorphPDF handles files up to 500 MB.",
+            file.data.len() as f64 / (1024.0 * 1024.0)
+        ).into());
+    }
 
     let temp_dir = tempfile::tempdir()?;
     let input_path  = temp_dir.path().join("input.pdf");

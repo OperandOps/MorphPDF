@@ -154,3 +154,4 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: --target ${{ matrix.target }}
+          includeUpdaterJson: true

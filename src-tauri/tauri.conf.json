@@ -78,6 +78,14 @@
         "decorations": true,
         "transparent": false
       }
-    ]
+    ],
+    "updater": {
+      "active": true,
+      "dialog": true,
+      "pubkey": "REPLACE_WITH_YOUR_TAURI_UPDATER_PUBLIC_KEY",
+      "endpoints": [
+        "https://github.com/OperandOps/MorphPDF/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

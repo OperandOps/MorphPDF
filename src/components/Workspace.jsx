@@ -25,6 +25,14 @@ async function pickSaveLocation(defaultName) {
   return `/tmp/${defaultName}`;
 }
 
+async function pickOutputFolder() {
+  if (window.__TAURI__) {
+    const { open } = await import('@tauri-apps/api/dialog');
+    return open({ directory: true, title: 'Choose output folder' });
+  }
+  return '/tmp';
+}
+
 async function pickOpenFiles(accept, multi) {
   if (window.__TAURI__) {
     const { open } = await import('@tauri-apps/api/dialog');
@@ -398,6 +406,7 @@ export default function Workspace({ conversion: tool, onBack }) {
   const [state, setState] = useState('idle');
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState(null);
+  const [batchResults, setBatchResults] = useState(null); // { done, failed, outputDir }
   const [error, setError] = useState('');
 
   const setOpt = useCallback((key, val) => {
@@ -451,8 +460,61 @@ export default function Workspace({ conversion: tool, onBack }) {
       });
     }
 
+    // ── Batch mode: multiple files on a single-file tool ─────────────────────
+    // When a user drops multiple files onto a tool that takes one file at a time,
+    // ask for an output folder and process each file sequentially.
+    const isBatch = !tool.multi && files.length > 1;
+
+    if (isBatch) {
+      try {
+        setState('converting'); setProgress(0); setError(''); setBatchResults(null);
+
+        const outputDir = await pickOutputFolder();
+        if (!outputDir) { cleanup(); setState('idle'); return; }
+
+        let done = 0, failed = 0;
+        const errors = [];
+
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          const baseName = f.name.replace(/\.[^/.]+$/, '');
+          const sep = window.__TAURI__
+            ? (navigator.platform.includes('Win') ? '\\' : '/')
+            : '/';
+          const outputPath = `${outputDir}${sep}${baseName}_${tool.id.replace(/-/g, '_')}${tool.outputExt}`;
+
+          // Overall progress = which file we're on
+          setProgress(Math.round((i / files.length) * 100));
+
+          try {
+            await invokeConvert(tool.command, {
+              fileRefs: [f],
+              outputPath,
+              options,
+            });
+            done++;
+          } catch (err) {
+            failed++;
+            errors.push(`${f.name}: ${err.message || err}`);
+          }
+        }
+
+        cleanup();
+        setProgress(100);
+        setState('done');
+        setBatchResults({ done, failed, errors, outputDir });
+
+      } catch (err) {
+        cleanup();
+        setState('error');
+        setError(err.message || err.toString() || 'Batch processing failed');
+      }
+      return;
+    }
+
+    // ── Single mode ──────────────────────────────────────────────────────────
     try {
-      setState('converting'); setProgress(0); setError('');
+      setState('converting'); setProgress(0); setError(''); setBatchResults(null);
 
       const baseName = files[0].name.replace(/\.[^/.]+$/, '');
       const outputName = `${baseName}_${tool.id.replace(/-/g, '_')}${tool.outputExt}`;
@@ -483,15 +545,17 @@ export default function Workspace({ conversion: tool, onBack }) {
 
   const reset = () => {
     setFiles([]); setState('idle'); setProgress(0);
-    setResult(null); setError(''); setOptions({});
+    setResult(null); setBatchResults(null); setError(''); setOptions({});
   };
 
-  const openFolder = async () => {
-    if (window.__TAURI__ && result?.path) {
+  const openFolder = async (path) => {
+    if (window.__TAURI__ && path) {
       const { invoke } = await import('@tauri-apps/api/tauri');
-      invoke('show_in_folder', { path: result.path });
+      invoke('show_in_folder', { path });
     }
   };
+
+  const isBatchMode = !tool.multi && files.length > 1;
 
   return (
     <div className="animate-in" style={{ paddingTop: 24 }}>
@@ -532,10 +596,12 @@ export default function Workspace({ conversion: tool, onBack }) {
               <div style={{ marginTop: 22 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                    {progress < 15 ? 'Reading file...' :
-                     progress < 50 ? 'Processing...' :
-                     progress < 90 ? 'Morphing...' :
-                     'Saving...'}
+                    {isBatchMode
+                      ? `Processing file ${Math.ceil(progress / 100 * files.length)} of ${files.length}...`
+                      : progress < 15 ? 'Reading file...'
+                      : progress < 50 ? 'Processing...'
+                      : progress < 90 ? 'Morphing...'
+                      : 'Saving...'}
                   </span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: tool.color }}>
                     {Math.round(progress)}%
@@ -583,16 +649,79 @@ export default function Workspace({ conversion: tool, onBack }) {
                       borderTopColor: 'white', borderRadius: '50%',
                       animation: 'spin 0.7s linear infinite', display: 'inline-block',
                     }} />
-                    Processing...
+                    {isBatchMode ? `Processing ${files.length} files...` : 'Processing...'}
                   </>
+                ) : isBatchMode ? (
+                  `Batch Process ${files.length} Files`
                 ) : (
                   getButtonLabel(tool)
                 )}
               </button>
             </div>
           </>
+        ) : batchResults ? (
+          /* Batch done */
+          <div className="animate-in" style={{ textAlign: 'center', padding: '24px 0' }}>
+            <div style={{
+              width: 64, height: 64, borderRadius: '50%',
+              background: batchResults.failed === 0 ? `${tool.color}14` : 'rgba(245,158,11,0.1)',
+              border: `2px solid ${batchResults.failed === 0 ? tool.color : '#F59E0B'}30`,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              margin: '0 auto 18px',
+            }}>
+              {batchResults.failed === 0
+                ? <svg width="28" height="28" viewBox="0 0 24 24" fill="none"
+                    stroke={tool.color} strokeWidth="2.5" strokeLinecap="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                : <span style={{ fontSize: 24 }}>⚠️</span>
+              }
+            </div>
+            <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 5 }}>
+              {batchResults.failed === 0 ? 'All done!' : 'Partially done'}
+            </h3>
+            <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 4 }}>
+              {batchResults.done} of {batchResults.done + batchResults.failed} files processed successfully
+            </p>
+            {batchResults.failed > 0 && (
+              <div style={{
+                margin: '12px auto', maxWidth: 420, textAlign: 'left',
+                background: 'rgba(244,63,94,0.07)', border: '1px solid rgba(244,63,94,0.18)',
+                borderRadius: 8, padding: '10px 14px',
+              }}>
+                {batchResults.errors.map((e, i) => (
+                  <p key={i} style={{ fontSize: 12, color: 'var(--accent-rose)', marginBottom: 3, fontFamily: 'var(--font-mono)' }}>
+                    {e}
+                  </p>
+                ))}
+              </div>
+            )}
+            <p style={{
+              fontSize: 11, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)',
+              marginBottom: 24, wordBreak: 'break-all', marginTop: 8,
+            }}>Output folder: {batchResults.outputDir}</p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button onClick={() => openFolder(batchResults.outputDir)} style={{
+                border: 'none', borderRadius: 'var(--radius-md)',
+                padding: '12px 24px', fontSize: 14, fontWeight: 600,
+                fontFamily: 'var(--font-body)', cursor: 'pointer', color: 'white',
+                background: `linear-gradient(135deg, ${tool.color}, ${tool.color}CC)`,
+                display: 'flex', alignItems: 'center', gap: 7,
+              }}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                </svg>
+                Open Output Folder
+              </button>
+              <button onClick={reset} style={{
+                background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-subtle)',
+                color: 'var(--text-secondary)', borderRadius: 'var(--radius-md)',
+                padding: '12px 20px', fontSize: 13, fontFamily: 'var(--font-body)', cursor: 'pointer',
+              }}>Convert more</button>
+            </div>
+          </div>
         ) : (
-          /* Done */
+          /* Single file done */
           <div className="animate-in" style={{ textAlign: 'center', padding: '24px 0' }}>
             <div style={{
               width: 64, height: 64, borderRadius: '50%',
@@ -612,7 +741,7 @@ export default function Workspace({ conversion: tool, onBack }) {
               }}>Saved to: {result.path}</p>
             )}
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button onClick={openFolder} style={{
+              <button onClick={() => openFolder(result?.path)} style={{
                 border: 'none', borderRadius: 'var(--radius-md)',
                 padding: '12px 24px', fontSize: 14, fontWeight: 600,
                 fontFamily: 'var(--font-body)', cursor: 'pointer', color: 'white',

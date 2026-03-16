@@ -17,6 +17,14 @@ pub fn convert(
     options: Option<&ConversionOptions>,
     progress: impl Fn(u8),
 ) -> Result<ConversionResult, Box<dyn std::error::Error>> {
+    // Guard against OOM — reject files over 500MB before loading
+    const MAX_BYTES: usize = 500 * 1024 * 1024;
+    if file.data.len() > MAX_BYTES {
+        return Err(format!(
+            "File too large ({:.0} MB). MorphPDF handles files up to 500 MB.",
+            file.data.len() as f64 / (1024.0 * 1024.0)
+        ).into());
+    }
     let page_order_str = options
         .and_then(|o| o.page_order.as_deref())
         .unwrap_or("");

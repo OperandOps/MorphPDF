@@ -1,8 +1,41 @@
-export default function Titlebar() {
-  const isTauri = window.__TAURI__ !== undefined;
+import { useState, useEffect, useCallback } from 'react';
 
-  // Only show custom titlebar inside Tauri (not in browser dev)
-  // In production Tauri, we use a frameless window with custom drag region
+// Persist theme to localStorage so it survives restarts
+const THEME_KEY = 'morphpdf-theme';
+
+function getInitialTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {}
+  // Respect OS preference on first launch
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme === 'light' ? 'light' : '');
+}
+
+// Export so App.jsx can call on mount
+export function initTheme() {
+  const theme = getInitialTheme();
+  applyTheme(theme);
+  return theme;
+}
+
+export default function Titlebar() {
+  const [theme, setTheme] = useState(getInitialTheme);
+
+  useEffect(() => {
+    applyTheme(theme);
+    try { localStorage.setItem(THEME_KEY, theme); } catch {}
+  }, [theme]);
+
+  const toggle = useCallback(() => {
+    setTheme(t => t === 'dark' ? 'light' : 'dark');
+  }, []);
+
+  const isDark = theme === 'dark';
 
   return (
     <div
@@ -18,7 +51,6 @@ export default function Titlebar() {
         flexShrink: 0,
         zIndex: 10,
         position: 'relative',
-        // Allow dragging the window from titlebar
         WebkitAppRegion: 'drag',
       }}
     >
@@ -47,22 +79,46 @@ export default function Titlebar() {
         </span>
       </div>
 
-      {/* Version tag */}
+      {/* Right side: theme toggle + version */}
       <div style={{
-        fontFamily: 'var(--font-mono)',
-        fontSize: 10,
-        color: 'var(--text-muted)',
-        background: 'rgba(255,255,255,0.03)',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: 4,
-        padding: '3px 8px',
+        display: 'flex', alignItems: 'center', gap: 10,
         WebkitAppRegion: 'no-drag',
       }}>
-        v1.3.0
-      </div>
+        {/* Theme toggle */}
+        <button
+          onClick={toggle}
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          style={{
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 6,
+            padding: '4px 8px',
+            cursor: 'pointer',
+            fontSize: 13,
+            lineHeight: 1,
+            color: 'var(--text-muted)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            transition: 'background 0.15s, border-color 0.15s',
+          }}
+          onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.08)'}
+          onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
+        >
+          {isDark ? '☀️' : '🌙'}
+        </button>
 
-      {/* Window controls are handled natively by Tauri on Windows/Linux */}
-      {/* On macOS, the native traffic lights show automatically */}
+        {/* Version tag */}
+        <div style={{
+          fontFamily: 'var(--font-mono)',
+          fontSize: 10,
+          color: 'var(--text-muted)',
+          background: 'rgba(255,255,255,0.03)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 4,
+          padding: '3px 8px',
+        }}>
+          v1.3.0
+        </div>
+      </div>
     </div>
   );
 }

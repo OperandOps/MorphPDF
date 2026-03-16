@@ -19,6 +19,14 @@ pub fn convert(
     let position = options.and_then(|o| o.position.as_deref()).unwrap_or("diagonal");
 
     progress(10);
+    // Guard against OOM — reject files over 500MB before loading
+    const MAX_BYTES: usize = 500 * 1024 * 1024;
+    if file.data.len() > MAX_BYTES {
+        return Err(format!(
+            "File too large ({:.0} MB). MorphPDF handles files up to 500 MB.",
+            file.data.len() as f64 / (1024.0 * 1024.0)
+        ).into());
+    }
     let mut doc = Document::load_mem(&file.data)?;
 
     // Add a single shared font + ExtGState to the doc, reused on every page
