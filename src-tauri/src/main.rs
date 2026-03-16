@@ -26,10 +26,22 @@ pub struct FileData {
     pub data: Vec<u8>,
 }
 
-/// Load files from disk. No size cap — let the OS handle memory limits.
+/// Load files from disk, checking size on disk before reading into memory.
+/// This is the real OOM guard — the per-converter checks are a second line of
+/// defense but can't prevent the allocation that already happened during load.
 fn load_refs(refs: &[FileRef]) -> Result<Vec<FileData>, String> {
+    const MAX_BYTES: u64 = 500 * 1024 * 1024; // 500 MB
     refs.iter()
         .map(|r| {
+            let meta = std::fs::metadata(&r.path)
+                .map_err(|e| format!("Cannot access '{}': {}", r.name, e))?;
+            if meta.len() > MAX_BYTES {
+                return Err(format!(
+                    "'{}' is too large ({:.0} MB). MorphPDF handles files up to 500 MB.",
+                    r.name,
+                    meta.len() as f64 / (1024.0 * 1024.0)
+                ));
+            }
             std::fs::read(&r.path)
                 .map(|data| FileData { name: r.name.clone(), data })
                 .map_err(|e| format!("Could not read '{}': {}", r.name, e))

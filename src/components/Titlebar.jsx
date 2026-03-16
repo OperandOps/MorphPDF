@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { version } from '../../package.json';
 
 // Persist theme to localStorage so it survives restarts
 const THEME_KEY = 'morphpdf-theme';
@@ -116,7 +117,7 @@ export default function Titlebar() {
           borderRadius: 4,
           padding: '3px 8px',
         }}>
-          v1.5.0
+          v{version}
         </div>
       </div>
     </div>

@@ -254,7 +254,7 @@ export const ALL_TOOLS = [
     desc: 'Remove password protection from a PDF',
     command: 'unlock_pdf',
     multi: false,
-    needsPassword: true,
+    needsPassword: false,
     outputExt: '.pdf',
   },
 ];
@@ -299,15 +299,5 @@ export default function App() {
 }
 
 // ─── Auto-updater ────────────────────────────────────────────────────────────
-// Checks for updates on launch. Tauri shows a native dialog when one is found.
-// dialog: true in tauri.conf.json means this is fully automatic — no UI needed here.
-if (window.__TAURI__) {
-  import('@tauri-apps/api/updater').then(({ checkUpdate, installUpdate }) => {
-    checkUpdate().then(({ shouldUpdate }) => {
-      if (shouldUpdate) installUpdate();
-    }).catch(() => {
-      // Silently ignore — no internet, update server down, etc.
-      // Users are never interrupted by update check failures.
-    });
-  }).catch(() => {});
-}
+// tauri.conf.json has "dialog": true — Tauri handles the full update flow
+// natively on launch (check → prompt → install). No JS code needed here.

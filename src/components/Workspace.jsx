@@ -478,10 +478,8 @@ export default function Workspace({ conversion: tool, onBack }) {
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
           const baseName = f.name.replace(/\.[^/.]+$/, '');
-          const sep = window.__TAURI__
-            ? (navigator.platform.includes('Win') ? '\\' : '/')
-            : '/';
-          const outputPath = `${outputDir}${sep}${baseName}_${tool.id.replace(/-/g, '_')}${tool.outputExt}`;
+          // Tauri accepts forward slashes on all platforms including Windows
+          const outputPath = `${outputDir}/${baseName}_${tool.id.replace(/-/g, '_')}${tool.outputExt}`;
 
           // Overall progress = which file we're on
           setProgress(Math.round((i / files.length) * 100));

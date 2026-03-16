@@ -29,20 +29,34 @@ pub fn get_info(file: &FileData) -> Result<serde_json::Value, Box<dyn std::error
 
     let is_encrypted = doc.is_encrypted();
 
-    // Get page size from first page
+    // Get page size from first page — walk the parent chain for inherited MediaBox
     let mut page_width = 0.0_f64;
     let mut page_height = 0.0_f64;
 
     if let Some((&_num, &page_id)) = pages.iter().next() {
-        if let Ok(lopdf::Object::Dictionary(ref dict)) = doc.get_object(page_id) {
-            if let Ok(media_box) = dict.get(b"MediaBox") {
-                if let lopdf::Object::Array(ref arr) = media_box {
+        let mut id = page_id;
+        'tree: for _ in 0..8 {
+            if let Ok(lopdf::Object::Dictionary(ref dict)) = doc.get_object(id) {
+                if let Ok(lopdf::Object::Array(ref arr)) = dict.get(b"MediaBox") {
                     if arr.len() >= 4 {
-                        page_width = obj_to_f64(&arr[2]) - obj_to_f64(&arr[0]);
-                        page_height = obj_to_f64(&arr[3]) - obj_to_f64(&arr[1]);
+                        let w = obj_to_f64(&arr[2]) - obj_to_f64(&arr[0]);
+                        let h = obj_to_f64(&arr[3]) - obj_to_f64(&arr[1]);
+                        if w > 0.0 && h > 0.0 {
+                            page_width = w;
+                            page_height = h;
+                            break 'tree;
+                        }
+                    }
+                }
+                // Not found here — walk up to parent node
+                if let Ok(parent_ref) = dict.get(b"Parent") {
+                    if let Ok(parent_id) = parent_ref.as_reference() {
+                        id = parent_id;
+                        continue;
                     }
                 }
             }
+            break;
         }
     }
 

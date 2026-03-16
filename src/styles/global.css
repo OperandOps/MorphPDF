@@ -44,8 +44,14 @@
   --shadow-glow-violet: 0 0 20px rgba(139,92,246,0.1);
 }
 
-/* Smooth theme transitions */
-*, *::before, *::after {
+/* ─── User select ─── */
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ─── Scoped transitions — interactive elements only ─── */
+button, a, input, select, textarea, [class*="card"] {
   transition: background-color 0.2s ease, border-color 0.2s ease, color 0.15s ease;
 }
 
