@@ -22,12 +22,22 @@ pub fn convert(
 
     // Guard against OOM — reject batches over 1GB total
     const MAX_TOTAL_BYTES: usize = 1024 * 1024 * 1024;
+    const MAX_SINGLE_BYTES: usize = 500 * 1024 * 1024;
     let total_bytes: usize = files.iter().map(|f| f.data.len()).sum();
     if total_bytes > MAX_TOTAL_BYTES {
         return Err(format!(
             "Total input size ({:.0} MB) exceeds the 1 GB limit. Split into smaller batches.",
             total_bytes as f64 / (1024.0 * 1024.0)
         ).into());
+    }
+    for f in files {
+        if f.data.len() > MAX_SINGLE_BYTES {
+            return Err(format!(
+                "'{}' is too large ({:.0} MB). Individual files must be under 500 MB.",
+                f.name,
+                f.data.len() as f64 / (1024.0 * 1024.0)
+            ).into());
+        }
     }
     let mut merged = Document::load_mem(&files[0].data)?;
 

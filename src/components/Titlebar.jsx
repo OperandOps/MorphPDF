@@ -116,7 +116,7 @@ export default function Titlebar() {
           borderRadius: 4,
           padding: '3px 8px',
         }}>
-          v1.3.0
+          v1.5.0
         </div>
       </div>
     </div>
