@@ -79,6 +79,11 @@ pub fn convert(
                         let img_px_w: f64 = dyn_img.width() as f64;
                         let img_px_h: f64 = dyn_img.height() as f64;
 
+                        // Guard against zero dimensions — skip degenerate images
+                        if img_px_w == 0.0 || img_px_h == 0.0 {
+                            continue;
+                        }
+
                         // Scale image to fit within usable page width, max 80% page height
                         let max_w_mm = usable_w;
                         let max_h_mm = usable_h * 0.8;

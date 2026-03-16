@@ -74,7 +74,7 @@ jobs:
           $qpdfVer = "11.9.1"
           $qpdfUrl = "https://github.com/qpdf/qpdf/releases/download/v${qpdfVer}/qpdf-${qpdfVer}-msvc64.zip"
           # Known SHA256 for qpdf 11.9.1 msvc64 — update this hash when bumping the version
-          $qpdfSha256 = "8941870A604E7C87ED24566B038D46C24CE76616254D2383C578F60C0677F202"
+          $qpdfSha256 = "REPLACE_WITH_ACTUAL_SHA256_OF_qpdf-11.9.1-msvc64.zip"
           Invoke-WebRequest -Uri $qpdfUrl -OutFile "qpdf.zip"
           $actualHash = (Get-FileHash "qpdf.zip" -Algorithm SHA256).Hash
           if ($actualHash -ne $qpdfSha256) {
@@ -92,7 +92,7 @@ jobs:
           $popplerVer = "24.08.0"
           $popplerUrl = "https://github.com/oschwartz10612/poppler-windows/releases/download/v${popplerVer}-0/Release-${popplerVer}-0.zip"
           # Known SHA256 for poppler 24.08.0 — update this hash when bumping the version
-          $popplerSha256 = "9499C7474E4DEB41C80EF5EA4A18CC1F3843695FBFA3C247DB5C46C6EAB2E26F"
+          $popplerSha256 = "REPLACE_WITH_ACTUAL_SHA256_OF_Release-24.08.0-0.zip"
           Invoke-WebRequest -Uri $popplerUrl -OutFile "poppler.zip"
           $actualPopplerHash = (Get-FileHash "poppler.zip" -Algorithm SHA256).Hash
           if ($actualPopplerHash -ne $popplerSha256) {

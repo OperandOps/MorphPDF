@@ -51,7 +51,7 @@ pub fn convert(
                 })
                 .unwrap_or(0);
 
-            let new_rotation = (existing + rotation) % 360;
+            let new_rotation = ((existing + rotation) % 360 + 360) % 360;
             dict.set("Rotate", Object::Integer(new_rotation as i64));
             rotated_count += 1;
         }

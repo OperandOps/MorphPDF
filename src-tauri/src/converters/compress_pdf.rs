@@ -54,17 +54,25 @@ pub fn convert(
     doc.renumber_objects();
     doc.compress();
 
-    // Save to a temp file first so we can compare sizes
+    // Save to a temp file in the same directory as output so rename is atomic.
+    // Using tempfile::Builder ensures cleanup on drop if anything fails after this point.
     progress(88);
-    let temp_path = format!("{}.tmp", output_path);
+    let output_dir = std::path::Path::new(output_path)
+        .parent()
+        .unwrap_or(std::path::Path::new("."));
+    let temp_file = tempfile::Builder::new()
+        .prefix(".morphpdf_compress_")
+        .suffix(".tmp")
+        .tempfile_in(output_dir)?;
+    let temp_path = temp_file.path().to_path_buf();
     doc.save(&temp_path)?;
     progress(93);
 
     let new_size = std::fs::metadata(&temp_path)?.len() as usize;
 
     if new_size >= original_size {
-        // Compression made it larger or equal — give the user the original
-        std::fs::remove_file(&temp_path)?;
+        // Compression made it larger or equal — temp_file drops and cleans itself up
+        drop(temp_file);
         std::fs::write(output_path, &file.data)?;
         progress(100);
         return Ok(ConversionResult {
@@ -77,8 +85,9 @@ pub fn convert(
         });
     }
 
-    // Compressed version is smaller — use it
-    std::fs::rename(&temp_path, output_path)?;
+    // Compressed version is smaller — persist it to the real output path
+    temp_file.persist(output_path)
+        .map_err(|e| e.error)?;
     progress(100);
 
     let reduction = (original_size - new_size) as f64 / original_size as f64 * 100.0;
