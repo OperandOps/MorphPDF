@@ -1,0 +1,93 @@
+use crate::{ConversionOptions, ConversionResult, FileData};
+use lopdf::{Document, Object};
+
+pub fn convert(
+    file: &FileData,
+    output_path: &str,
+    options: Option<&ConversionOptions>,
+    progress: impl Fn(u8),
+) -> Result<ConversionResult, Box<dyn std::error::Error>> {
+    let original_size = file.data.len();
+    progress(10);
+
+    let mut doc = Document::load_mem(&file.data)?;
+    let level = options.and_then(|o| o.compress_level.as_deref()).unwrap_or("medium");
+
+    doc.prune_objects();
+    progress(25);
+
+    if level == "high" {
+        // Strip XMP metadata stream
+        let metadata_id = doc.catalog().ok()
+            .and_then(|cat| cat.get(b"Metadata").ok())
+            .and_then(|v| v.as_reference().ok());
+        if let Some(id) = metadata_id {
+            if let Ok(lopdf::Object::Stream(ref mut s)) = doc.get_object_mut(id) {
+                s.content = b"<?xpacket begin='' id='W5M0MpCehiHzreSzNTczkc9d'?><?xpacket end='w'?>".to_vec();
+                s.dict.set("Length", Object::Integer(s.content.len() as i64));
+                s.dict.remove(b"Filter");
+            }
+        }
+        doc.trailer.remove(b"Info");
+    }
+
+    progress(45);
+
+    for (_id, object) in doc.objects.iter_mut() {
+        if let Object::Stream(ref mut stream) = object {
+            let _ = stream.decompress();
+            let _ = stream.compress();
+        }
+    }
+
+    progress(75);
+    doc.delete_zero_length_streams();
+    doc.renumber_objects();
+    doc.compress();
+
+    // Save to a temp file first so we can compare sizes
+    progress(88);
+    let temp_path = format!("{}.tmp", output_path);
+    doc.save(&temp_path)?;
+    progress(93);
+
+    let new_size = std::fs::metadata(&temp_path)?.len() as usize;
+
+    if new_size >= original_size {
+        // Compression made it larger or equal — give the user the original
+        std::fs::remove_file(&temp_path)?;
+        std::fs::write(output_path, &file.data)?;
+        progress(100);
+        return Ok(ConversionResult {
+            success: true,
+            output_path: output_path.to_string(),
+            message: format!(
+                "Already optimized — file saved as-is ({})",
+                format_size(original_size)
+            ),
+        });
+    }
+
+    // Compressed version is smaller — use it
+    std::fs::rename(&temp_path, output_path)?;
+    progress(100);
+
+    let reduction = (original_size - new_size) as f64 / original_size as f64 * 100.0;
+
+    Ok(ConversionResult {
+        success: true,
+        output_path: output_path.to_string(),
+        message: format!(
+            "Compressed: {} → {} ({:.1}% smaller)",
+            format_size(original_size),
+            format_size(new_size),
+            reduction
+        ),
+    })
+}
+
+fn format_size(bytes: usize) -> String {
+    if bytes < 1024 { format!("{} B", bytes) }
+    else if bytes < 1024 * 1024 { format!("{:.1} KB", bytes as f64 / 1024.0) }
+    else { format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0)) }
+}

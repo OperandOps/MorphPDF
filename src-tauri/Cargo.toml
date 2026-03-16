@@ -1,0 +1,61 @@
+[package]
+name = "MorphPDF"
+version = "1.0.0"
+description = "All-in-One PDF Converter & Toolkit"
+authors = ["OperandOps"]
+license = "Proprietary"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "1.5", features = [] }
+
+[dependencies]
+tauri = { version = "1.5", features = [
+  "dialog-save",
+  "dialog-open",
+  "shell-open",
+  "fs-all",
+] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# ─── Pure Rust — Zero External Dependencies ───
+
+# PDF creation (with image embedding support)
+printpdf = { version = "0.5", features = ["embedded_images"] }
+
+# PDF reading & manipulation (merge, split, rotate, metadata)
+lopdf = "0.31"
+
+# Image processing (all common formats)
+image = "0.24"
+
+# PDF text extraction (pure Rust)
+pdf-extract = "0.7"
+
+# Compression (for PDF optimization)
+flate2 = "1.0"
+
+# ZIP archives (DOCX is a ZIP, also for multi-file output)
+zip = "0.6"
+
+# Temp files
+tempfile = "3"
+
+# Error handling
+thiserror = "1"
+anyhow = "1"
+
+# For password-protected PDF reading
+# lopdf handles basic encryption natively
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"
+panic = "abort"
