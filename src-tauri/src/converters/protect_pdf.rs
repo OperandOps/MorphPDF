@@ -35,16 +35,17 @@ pub fn convert(
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
 
-    // Pass password via stdin to avoid exposure in process list.
-    // qpdf reads user-pw and owner-pw as two lines from stdin when
-    // --password-file=- is used (qpdf >= 10.4). Both are the same password.
-    let stdin_payload = format!("{}\n{}\n", password, password);
+    // Pass password via stdin using --password-file=- (same pattern as unlock_pdf).
+    // We send the password once; qpdf uses it for both user and owner password
+    // when only one value is provided via --password-file=-.
+    // This avoids the fragile @- double-read trick that depends on undocumented qpdf behavior.
+    let stdin_payload = format!("{}\n", password);
 
     let result = std::process::Command::new(qpdf_path)
         .current_dir(&qpdf_dir)
         .arg("--encrypt")
-        .arg("@-")   // user password from stdin line 1
-        .arg("@-")   // owner password from stdin line 2
+        .arg("--password-file=-")  // read user+owner password from stdin
+        .arg("--")                  // end of --encrypt options
         .arg("256")
         .arg("--")
         .arg(&input_path)

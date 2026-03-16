@@ -149,7 +149,7 @@ export const ALL_TOOLS = [
     icon: '⬛',
     color: '#374151',
     colorLight: 'rgba(55,65,81,0.2)',
-    desc: 'Permanently blackout sensitive pages',
+    desc: 'Permanently destroy page content — irreversible',
     command: 'redact_pdf',
     multi: false,
     outputExt: '.pdf',

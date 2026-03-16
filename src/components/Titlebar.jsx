@@ -58,7 +58,7 @@ export default function Titlebar() {
         padding: '3px 8px',
         WebkitAppRegion: 'no-drag',
       }}>
-        v1.2.0
+        v1.3.0
       </div>
 
       {/* Window controls are handled natively by Tauri on Windows/Linux */}

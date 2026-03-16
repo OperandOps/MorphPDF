@@ -315,10 +315,23 @@ function ToolOptions({ tool, options, setOpt }) {
   }
   if (id === 'redact-pdf') {
     return (
-      <Row>
-        <TextInput label="Pages to Redact" placeholder="e.g. 1,3,5-7 or leave blank for all"
-          value={options.pages || ''} onChange={v => setOpt('pages', v)} />
-      </Row>
+      <>
+        <Row>
+          <TextInput label="Pages to Redact" placeholder="e.g. 1,3,5-7 or leave blank for all"
+            value={options.pages || ''} onChange={v => setOpt('pages', v)} />
+        </Row>
+        <div style={{
+          marginTop: 10, padding: '9px 14px',
+          background: 'rgba(244,63,94,0.08)',
+          border: '1px solid rgba(244,63,94,0.35)',
+          borderRadius: 8, fontSize: 11,
+          color: '#f87171', lineHeight: 1.55,
+        }}>
+          ⚠️ <strong>This is permanent.</strong> Content streams, fonts, images, and annotations
+          on the selected pages are destroyed and cannot be recovered — not even with a PDF editor.
+          Work on a copy if you're unsure.
+        </div>
+      </>
     );
   }
   return null;
