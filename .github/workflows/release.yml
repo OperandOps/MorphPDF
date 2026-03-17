@@ -160,11 +160,3 @@ jobs:
           APPLE_SIGNING_IDENTITY: "-"
           TAURI_SKIP_NOTARIZATION: "true"
           CI: "true"
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'MorphPDF ${{ github.ref_name }}'
-          releaseBody: 'Download the installer for your platform below.'
-          releaseDraft: false
-          prerelease: false
-          args: --target ${{ matrix.target }}
-          includeUpdaterJson: true
