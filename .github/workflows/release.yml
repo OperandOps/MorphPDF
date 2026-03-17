@@ -130,7 +130,7 @@ jobs:
           chmod +x src-tauri/binaries/*
 
       - name: Provision binaries (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.platform == 'ubuntu-20.04'
         run: |
           sudo apt-get install -y qpdf poppler-utils
           mkdir -p src-tauri/binaries
