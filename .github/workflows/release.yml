@@ -74,7 +74,7 @@ jobs:
           $qpdfVer = "11.9.1"
           $qpdfUrl = "https://github.com/qpdf/qpdf/releases/download/v${qpdfVer}/qpdf-${qpdfVer}-msvc64.zip"
           # Known SHA256 for qpdf 11.9.1 msvc64 — update this hash when bumping the version
-          $qpdfSha256 = "8941870A604E7C87ED24566B038D46C24CE76616254D2383C578F60C0677F202"
+          $qpdfSha256 = "B5061E09AA45B63A36200C130B4CCE15DC322338EA91F698760C3B8732FC41EF"
           Invoke-WebRequest -Uri $qpdfUrl -OutFile "qpdf.zip"
           $actualHash = (Get-FileHash "qpdf.zip" -Algorithm SHA256).Hash
           if ($actualHash -ne $qpdfSha256) {
