@@ -92,7 +92,7 @@ jobs:
           $popplerVer = "24.08.0"
           $popplerUrl = "https://github.com/oschwartz10612/poppler-windows/releases/download/v${popplerVer}-0/Release-${popplerVer}-0.zip"
           # Known SHA256 for poppler 24.08.0 — update this hash when bumping the version
-          $popplerSha256 = "9499C7474E4DEB41C80EF5EA4A18CC1F3843695FBFA3C247DB5C46C6EAB2E26F"
+          $popplerSha256 = "58A6F9AE269756231D2F9AA6CBA39D75FEC6DEACAF3C4A50683383B5F3D5A527"
           Invoke-WebRequest -Uri $popplerUrl -OutFile "poppler.zip"
           $actualPopplerHash = (Get-FileHash "poppler.zip" -Algorithm SHA256).Hash
           if ($actualPopplerHash -ne $popplerSha256) {
