@@ -2,7 +2,8 @@
   "tauri": {
     "bundle": {
       "resources": {
-        "binaries/lib/*.dylib": "lib/"
+        "binaries/lib/*.dylib": "lib/",
+        "macos/fonts.conf": "fonts.conf"
       }
     }
   }

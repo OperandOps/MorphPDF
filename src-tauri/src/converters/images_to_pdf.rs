@@ -59,7 +59,7 @@ pub fn convert(
     let (doc, page1, layer1) = PdfDocument::new(title, Mm(pw), Mm(ph), "Layer 1");
 
     // Add first image
-    embed_image(doc.get_page(page1).get_layer(layer1), &first_img, pw, ph)?;
+    embed_image(doc.get_page(page1).get_layer(layer1), &first_img, pw, ph, base_w == 0.0)?;
 
     // Add remaining images
     for file in files.iter().skip(1) {
@@ -76,7 +76,7 @@ pub fn convert(
         );
 
         let (page, layer) = doc.add_page(Mm(pw), Mm(ph), "Layer 1");
-        embed_image(doc.get_page(page).get_layer(layer), &img, pw, ph)?;
+        embed_image(doc.get_page(page).get_layer(layer), &img, pw, ph, base_w == 0.0)?;
     }
 
     progress(90);
@@ -147,10 +147,11 @@ fn embed_image(
     img: &::image::DynamicImage,
     page_w: f64,
     page_h: f64,
+    fit: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (img_w, img_h) = (img.width() as f64, img.height() as f64);
 
-    let margin: f64 = 10.0;
+    let margin: f64 = if fit { 0.0 } else { 10.0 };
     let usable_w = page_w - margin * 2.0;
     let usable_h = page_h - margin * 2.0;
 
@@ -165,8 +166,7 @@ fn embed_image(
     let x = (page_w - display_w) / 2.0;
     let y = (page_h - display_h) / 2.0;
 
-    // With embedded_images feature, we can use from_dynamic_image directly
-    let pdf_image = Image::from_dynamic_image(img);
+    let pdf_image = Image::from_dynamic_image(&flatten(img));
 
     pdf_image.add_to_layer(
         layer,
@@ -175,9 +175,24 @@ fn embed_image(
             translate_y: Some(Mm(y)),
             scale_x: Some(scale),
             scale_y: Some(scale),
+            dpi: Some(96.0), // must match the size calculation above
             ..Default::default()
         },
     );
 
     Ok(())
+}
+
+/// PDF images made by printpdf can't carry transparency, so put the picture on
+/// white. This also normalises 16-bit and greyscale+alpha images to plain RGB.
+pub fn flatten(img: &::image::DynamicImage) -> ::image::DynamicImage {
+    if !img.color().has_alpha() {
+        return ::image::DynamicImage::ImageRgb8(img.to_rgb8());
+    }
+    let rgba = img.to_rgba8();
+    ::image::DynamicImage::ImageRgb8(::image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+        let [r, g, b, a] = rgba.get_pixel(x, y).0;
+        let mix = |c: u8| ((c as u32 * a as u32 + 255 * (255 - a as u32)) / 255) as u8;
+        ::image::Rgb([mix(r), mix(g), mix(b)])
+    }))
 }

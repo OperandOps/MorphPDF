@@ -9,6 +9,7 @@
 
 mod converters;
 
+use converters::sidecar;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -49,7 +50,8 @@ fn load_refs(refs: &[FileRef]) -> Result<Vec<FileData>, String> {
         .collect()
 }
 
-#[derive(Debug, Clone, Deserialize, Default)]
+// No Debug: this holds the password, so it must not be printable.
+#[derive(Clone, Deserialize, Default)]
 pub struct ConversionOptions {
     #[serde(default)] pub page_size: Option<String>,
     #[serde(default)] pub orientation: Option<String>,
@@ -90,65 +92,33 @@ fn make_progress(window: &tauri::Window) -> impl Fn(u8) {
     move |p: u8| { let _ = w.emit("morph-progress", p); }
 }
 
-/// Resolve the bundled qpdf binary path.
-/// Returns the full PathBuf so callers can also set the working directory
-/// to the same folder — required on Windows so DLLs are found.
-fn resolve_qpdf(app: &tauri::AppHandle) -> std::path::PathBuf {
-    let bin_name = if cfg!(target_os = "windows") { "qpdf.exe" } else { "qpdf" };
+type ConvertResult = Result<ConversionResult, Box<dyn std::error::Error>>;
 
-    // Check Tauri resource dir (where externalBin lands in production)
-    if let Some(path) = app.path_resolver().resolve_resource(format!("binaries/{}", bin_name)) {
-        if path.exists() {
-            return path;
-        }
-    }
-
-    // Dev fallback — also check src-tauri/binaries relative to the manifest dir
-    let dev_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("binaries")
-        .join(format!("qpdf-{}.exe", std::env::consts::ARCH)
-            .replace("x86_64", "x86_64-pc-windows-msvc"));
-
-    if dev_path.exists() {
-        return dev_path;
-    }
-
-    // Last resort: system PATH
-    std::path::PathBuf::from(bin_name)
+/// Run a job on its own thread. A PDF parser that panics on a damaged file then
+/// ends this job with an error instead of closing the app, and the large stack
+/// leaves room for files with very deeply nested objects.
+fn guarded<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T, Box<dyn std::error::Error>> + Send + 'static,
+) -> Result<T, String> {
+    std::thread::Builder::new()
+        .stack_size(512 * 1024 * 1024)
+        .spawn(move || job().map_err(|e| e.to_string()))
+        .map_err(|e| format!("Could not start the job: {e}"))?
+        .join()
+        .unwrap_or_else(|_| Err("This file could not be processed. It may be damaged.".into()))
 }
 
-/// Resolve the bundled pdftoppm binary path.
-/// Same pattern as resolve_qpdf — uses AppHandle for production,
-/// falls back to dev binaries dir, then system PATH.
-fn resolve_pdftoppm(app: &tauri::AppHandle) -> std::path::PathBuf {
-    let bin_name = if cfg!(target_os = "windows") { "pdftoppm.exe" } else { "pdftoppm" };
-
-    // Production: Tauri places externalBin next to the app resource dir
-    if let Some(path) = app.path_resolver().resolve_resource(format!("binaries/{}", bin_name)) {
-        if path.exists() {
-            return path;
-        }
-    }
-
-    // Dev fallback — src-tauri/binaries with target triple naming
-    let triple = if cfg!(target_os = "windows") {
-        "x86_64-pc-windows-msvc"
-    } else if cfg!(target_os = "macos") {
-        if cfg!(target_arch = "aarch64") { "aarch64-apple-darwin" } else { "x86_64-apple-darwin" }
-    } else {
-        "x86_64-unknown-linux-gnu"
-    };
-    let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
-    let dev_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("binaries")
-        .join(format!("pdftoppm-{}{}", triple, ext));
-
-    if dev_path.exists() {
-        return dev_path;
-    }
-
-    // Last resort: system PATH
-    std::path::PathBuf::from(bin_name)
+/// Load the files, then run a converter on them.
+fn run_job(
+    window: tauri::Window,
+    refs: Vec<FileRef>,
+    job: impl FnOnce(Vec<FileData>, &dyn Fn(u8)) -> ConvertResult + Send + 'static,
+) -> Result<ConversionResult, String> {
+    require_refs(&refs)?;
+    guarded(move || {
+        let files = load_refs(&refs)?;
+        job(files, &make_progress(&window))
+    })
 }
 
 // ─── Conversion Commands ──────────────────────────────────────────────────────
@@ -158,11 +128,9 @@ async fn convert_docx_to_pdf(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::docx_to_pdf::convert(&files[0], &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::docx_to_pdf::convert(&f[0], &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -170,11 +138,9 @@ async fn convert_pdf_to_docx(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::pdf_to_docx::convert(&files[0], &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::pdf_to_docx::convert(&f[0], &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -182,25 +148,9 @@ async fn convert_images_to_pdf(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::images_to_pdf::convert(&files, &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn convert_pdf_to_images(
-    window: tauri::Window,
-    app_handle: tauri::AppHandle,
-    file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
-) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    let pdftoppm_path = resolve_pdftoppm(&app_handle);
-    converters::pdf_to_images::convert(&files[0], &output_path, options.as_ref(), &pdftoppm_path, progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::images_to_pdf::convert(&f, &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -208,11 +158,9 @@ async fn merge_pdfs(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    if file_refs.len() < 2 { return Err("Need at least 2 PDF files to merge".into()); }
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::merge_pdfs::convert(&files, &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::merge_pdfs::convert(&f, &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -220,11 +168,9 @@ async fn split_pdf(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::split_pdf::convert(&files[0], &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::split_pdf::convert(&f[0], &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -232,11 +178,9 @@ async fn compress_pdf(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::compress_pdf::convert(&files[0], &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::compress_pdf::convert(&f[0], &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -244,49 +188,9 @@ async fn rotate_pdf(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::rotate_pdf::convert(&files[0], &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn protect_pdf(
-    window: tauri::Window,
-    app_handle: tauri::AppHandle,
-    file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
-) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let qpdf_path = resolve_qpdf(&app_handle);
-    let progress = make_progress(&window);
-    converters::protect_pdf::convert(&files[0], &output_path, options.as_ref(), &qpdf_path, progress)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn unlock_pdf(
-    window: tauri::Window,
-    app_handle: tauri::AppHandle,
-    file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
-) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let qpdf_path = resolve_qpdf(&app_handle);
-    let progress = make_progress(&window);
-    converters::unlock_pdf::convert(&files[0], &output_path, options.as_ref(), &qpdf_path, progress)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn create_pdf(
-    window: tauri::Window,
-    output_path: String, options: Option<ConversionOptions>,
-) -> Result<ConversionResult, String> {
-    let progress = make_progress(&window);
-    converters::create_pdf::create(&output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::rotate_pdf::convert(&f[0], &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -294,11 +198,9 @@ async fn watermark_pdf(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::watermark_pdf::convert(&files[0], &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::watermark_pdf::convert(&f[0], &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -306,11 +208,9 @@ async fn redact_pdf(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::redact_pdf::convert(&files[0], &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::redact_pdf::convert(&f[0], &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -318,11 +218,9 @@ async fn add_page_numbers(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::add_page_numbers::convert(&files[0], &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::add_page_numbers::convert(&f[0], &output_path, options.as_ref(), p)
+    })
 }
 
 #[tauri::command]
@@ -330,11 +228,52 @@ async fn manage_pages(
     window: tauri::Window,
     file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
 ) -> Result<ConversionResult, String> {
-    require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    let progress = make_progress(&window);
-    converters::manage_pages::convert(&files[0], &output_path, options.as_ref(), progress)
-        .map_err(|e| e.to_string())
+    run_job(window, file_refs, move |f, p| {
+        converters::manage_pages::convert(&f[0], &output_path, options.as_ref(), p)
+    })
+}
+
+#[tauri::command]
+async fn convert_pdf_to_images(
+    window: tauri::Window,
+    file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
+) -> Result<ConversionResult, String> {
+    let program = sidecar::locate("pdftoppm")?;
+    run_job(window, file_refs, move |f, p| {
+        converters::pdf_to_images::convert(&f[0], &output_path, options.as_ref(), &program, p)
+    })
+}
+
+#[tauri::command]
+async fn protect_pdf(
+    window: tauri::Window,
+    file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
+) -> Result<ConversionResult, String> {
+    let program = sidecar::locate("qpdf")?;
+    run_job(window, file_refs, move |f, p| {
+        converters::protect_pdf::convert(&f[0], &output_path, options.as_ref(), &program, p)
+    })
+}
+
+#[tauri::command]
+async fn unlock_pdf(
+    window: tauri::Window,
+    file_refs: Vec<FileRef>, output_path: String, options: Option<ConversionOptions>,
+) -> Result<ConversionResult, String> {
+    let program = sidecar::locate("qpdf")?;
+    run_job(window, file_refs, move |f, p| {
+        converters::unlock_pdf::convert(&f[0], &output_path, options.as_ref(), &program, p)
+    })
+}
+
+#[tauri::command]
+async fn create_pdf(
+    window: tauri::Window,
+    output_path: String, options: Option<ConversionOptions>,
+) -> Result<ConversionResult, String> {
+    guarded(move || {
+        converters::create_pdf::create(&output_path, options.as_ref(), make_progress(&window))
+    })
 }
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
@@ -355,26 +294,71 @@ async fn show_in_folder(path: String) -> Result<(), String> {
 #[tauri::command]
 async fn get_pdf_info(file_refs: Vec<FileRef>) -> Result<serde_json::Value, String> {
     require_refs(&file_refs)?;
-    let files = load_refs(&file_refs)?;
-    converters::pdf_info::get_info(&files[0]).map_err(|e| e.to_string())
+    guarded(move || converters::pdf_info::get_info(&load_refs(&file_refs)?[0]))
 }
 
-/// Check whether the bundled (or system) qpdf is available.
+// ─── Updates ──────────────────────────────────────────────────────────────────
+// Nothing here runs by itself. MorphPDF only goes online when the user clicks
+// the update button.
+
+#[derive(Debug, Serialize)]
+struct UpdateInfo {
+    available: bool,
+    version: String,
+    /// False for .deb and .rpm installs, which Tauri cannot update in place.
+    can_install: bool,
+}
+
+fn updater(app: &tauri::AppHandle) -> tauri::updater::UpdateBuilder<tauri::Wry> {
+    let builder = app.updater();
+    // latest.json lists both Windows installers. Ask for the one this copy came
+    // from, or the update would be installed next to it as a second copy.
+    #[cfg(target_os = "windows")]
+    let builder = {
+        let nsis = std::env::current_exe().is_ok_and(|exe| exe.with_file_name("uninstall.exe").is_file());
+        builder.target(if nsis { "windows-x86_64-nsis" } else { "windows-x86_64-msi" })
+    };
+    builder
+}
+
 #[tauri::command]
-async fn check_qpdf(app_handle: tauri::AppHandle) -> bool {
-    let path = resolve_qpdf(&app_handle);
-    let dir = path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-    std::process::Command::new(&path)
-        .current_dir(&dir)
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+async fn check_for_update(app_handle: tauri::AppHandle) -> Result<UpdateInfo, String> {
+    let update = updater(&app_handle).check().await.map_err(|e| e.to_string())?;
+    Ok(UpdateInfo {
+        available: update.is_update_available(),
+        version: update.latest_version().to_string(),
+        can_install: !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some(),
+    })
+}
+
+#[tauri::command]
+async fn install_update(app_handle: tauri::AppHandle) -> Result<(), String> {
+    let update = updater(&app_handle).check().await.map_err(|e| e.to_string())?;
+    if update.is_update_available() {
+        update.download_and_install().await.map_err(|e| e.to_string())?;
+        app_handle.restart();
+    }
+    Ok(())
 }
 
 // ─── Entry Point ──────────────────────────────────────────────────────────────
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--self-test") {
+        let result = guarded(|| converters::self_test::run().map_err(Into::into));
+        let report = match &result {
+            Ok(()) => "SELF-TEST PASSED".to_string(),
+            Err(e) => format!("SELF-TEST FAILED: {e}"),
+        };
+        println!("{report}");
+        // Windows builds have no console, so CI reads the report from a file.
+        if let Some(path) = args.get(2) {
+            let _ = std::fs::write(path, &report);
+        }
+        std::process::exit(result.is_err() as i32);
+    }
+
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             convert_docx_to_pdf, convert_pdf_to_docx,
@@ -382,7 +366,8 @@ fn main() {
             merge_pdfs, split_pdf, compress_pdf, rotate_pdf,
             protect_pdf, unlock_pdf,
             create_pdf, watermark_pdf, redact_pdf, add_page_numbers, manage_pages,
-            show_in_folder, get_pdf_info, check_qpdf,
+            show_in_folder, get_pdf_info,
+            check_for_update, install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MorphPDF");

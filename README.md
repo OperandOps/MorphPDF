@@ -40,7 +40,7 @@ Built with **Tauri + Rust** backend and **React** frontend.
 | Protect PDF | Add AES-256 password protection (bundled qpdf) |
 | Unlock PDF | Remove password protection (bundled qpdf) |
 
-All features work 100% offline. No cloud. No subscriptions.
+Every tool works offline. The app only goes online when you click "Check for updates".
 
 ---
 
@@ -56,7 +56,7 @@ cargo tauri dev
 ### Bundled binaries (required before building)
 
 MorphPDF bundles qpdf and pdftoppm for protect/unlock and PDF→Images.
-Place the correct binaries in `src-tauri/binaries/` — see `src-tauri/binaries/README.md` for exact filenames and download links.
+Place the correct binaries in `src-tauri/binaries/` — see `src-tauri/binaries/README.md` for the scripts that fetch them.
 
 ---
 
@@ -92,14 +92,14 @@ cargo tauri build
 ```
 
 Output:
-- **Windows**: `src-tauri/target/release/bundle/nsis/MorphPDF_1.2.0_x64-setup.exe`
-- **macOS**: `src-tauri/target/release/bundle/dmg/MorphPDF_1.2.0_x64.dmg`
-- **Linux**: `src-tauri/target/release/bundle/appimage/MorphPDF_1.2.0_amd64.AppImage`
+- **Windows**: `src-tauri/target/release/bundle/nsis/MorphPDF_1.7.2_x64-setup.exe`
+- **macOS**: `src-tauri/target/release/bundle/dmg/MorphPDF_1.7.2_x64.dmg`
+- **Linux**: `src-tauri/target/release/bundle/appimage/morph-pdf_1.7.2_amd64.AppImage`
 
 ### Cross-platform builds via GitHub Actions
 ```bash
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.7.2
+git push origin v1.7.2
 ```
 
 ---

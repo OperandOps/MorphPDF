@@ -7,7 +7,7 @@
   },
   "package": {
     "productName": "MorphPDF",
-    "version": "1.7.1"
+    "version": "1.7.2"
   },
   "tauri": {
     "allowlist": {
@@ -16,20 +16,6 @@
         "all": false,
         "open": true,
         "save": true
-      },
-      "fs": {
-        "all": true,
-        "scope": [
-          "$HOME/**",
-          "$DESKTOP/**",
-          "$DOWNLOAD/**",
-          "$DOCUMENT/**",
-          "$TEMP/**"
-        ]
-      },
-      "shell": {
-        "all": false,
-        "open": true
       }
     },
     "bundle": {
@@ -47,9 +33,9 @@
         "icons/icon.icns",
         "icons/icon.ico"
       ],
-      "copyright": "\u00a9 2026 MorphPDF. All rights reserved.",
+      "copyright": "© 2026 MorphPDF. All rights reserved.",
       "shortDescription": "All-in-One PDF Morpher",
-      "longDescription": "Morph between PDF, Word, and image formats \u2014 fast, secure, and entirely on your device.",
+      "longDescription": "Morph between PDF, Word, and image formats — fast, secure, and entirely on your device.",
       "windows": {
         "wix": {
           "language": "en-US"
@@ -59,11 +45,12 @@
         }
       },
       "macOS": {
-        "minimumSystemVersion": "10.15"
+        "minimumSystemVersion": "11.0",
+        "entitlements": "entitlements.plist"
       }
     },
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'"
     },
     "windows": [
       {
@@ -81,7 +68,7 @@
     ],
     "updater": {
       "active": true,
-      "dialog": true,
+      "dialog": false,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJCRUUxNUZCMjlBQUU1QzAKUldUQTVhb3AreFh1SzJROUQxVWYvbmRZenhCaTFmVjVML0FJT25IcHhDNmJHSUZQbSswQXVsdlIK",
       "endpoints": [
         "https://github.com/OperandOps/MorphPDF/releases/latest/download/latest.json"

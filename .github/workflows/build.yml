@@ -1,8 +1,12 @@
-name: Build (test)
+name: Build and verify
 
 on:
   pull_request:
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -10,172 +14,169 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-latest
-            target: x86_64-pc-windows-msvc
-            name: windows
-          - platform: macos-latest
-            target: x86_64-apple-darwin
-            name: macos-intel
-          - platform: macos-latest
-            target: aarch64-apple-darwin
-            name: macos-arm
-          - platform: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            name: linux
-
-    runs-on: ${{ matrix.platform }}
-
+          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc }
+          # Each Mac build runs on its own kind of chip, so the bundled programs
+          # always match the app.
+          - { name: macos-intel, os: macos-15-intel, target: x86_64-apple-darwin }
+          - { name: macos-arm, os: macos-15, target: aarch64-apple-darwin }
+          - { name: linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
-          cache: 'npm'
+          cache: npm
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
 
-      - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
-      - name: Provision binaries (Windows)
-        if: matrix.platform == 'windows-latest'
-        shell: pwsh
-        run: |
-          $binDir = "src-tauri/binaries"
-          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
-          $qpdfVer = "11.9.1"
-          $qpdfUrl = "https://github.com/qpdf/qpdf/releases/download/v${qpdfVer}/qpdf-${qpdfVer}-msvc64.zip"
-          $qpdfSha256 = "B5061E09AA45B63A36200C130B4CCE15DC322338EA91F698760C3B8732FC41EF"
-          Invoke-WebRequest -Uri $qpdfUrl -OutFile "qpdf.zip"
-          $actualHash = (Get-FileHash "qpdf.zip" -Algorithm SHA256).Hash
-          if ($actualHash -ne $qpdfSha256) { Write-Error "SHA256 mismatch for qpdf.zip"; exit 1 }
-          Expand-Archive -Path "qpdf.zip" -DestinationPath "qpdf-release" -Force
-          $qpdfBin = Get-ChildItem -Recurse -Path "qpdf-release" -Filter "qpdf.exe" | Select-Object -First 1
-          Copy-Item $qpdfBin.FullName "$binDir/qpdf-x86_64-pc-windows-msvc.exe"
-          Get-ChildItem -Path $qpdfBin.DirectoryName -Filter "*.dll" | ForEach-Object { Copy-Item $_.FullName $binDir }
-          $popplerVer = "24.08.0"
-          $popplerUrl = "https://github.com/oschwartz10612/poppler-windows/releases/download/v${popplerVer}-0/Release-${popplerVer}-0.zip"
-          $popplerSha256 = "58A6F9AE269756231D2F9AA6CBA39D75FEC6DEACAF3C4A50683383B5F3D5A527"
-          Invoke-WebRequest -Uri $popplerUrl -OutFile "poppler.zip"
-          $actualPopplerHash = (Get-FileHash "poppler.zip" -Algorithm SHA256).Hash
-          if ($actualPopplerHash -ne $popplerSha256) { Write-Error "SHA256 mismatch for poppler.zip"; exit 1 }
-          Expand-Archive -Path "poppler.zip" -DestinationPath "poppler-release" -Force
-          $pdftoppmExe = Get-ChildItem -Recurse -Path "poppler-release" -Filter "pdftoppm.exe" | Select-Object -First 1
-          Copy-Item $pdftoppmExe.FullName "$binDir/pdftoppm-x86_64-pc-windows-msvc.exe"
-          Get-ChildItem -Path $pdftoppmExe.DirectoryName -Filter "*.dll" | ForEach-Object { Copy-Item $_.FullName $binDir }
-          Get-ChildItem $binDir
-
-      - name: Provision binaries (macOS)
-        if: matrix.platform == 'macos-latest'
-        run: |
-          brew install qpdf poppler dylibbundler
-          mkdir -p src-tauri/binaries
-          if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
-            TRIPLE="aarch64-apple-darwin"
-          else
-            TRIPLE="x86_64-apple-darwin"
-          fi
-          cp "$(which qpdf)" "src-tauri/binaries/qpdf-${TRIPLE}"
-          cp "$(which pdftoppm)" "src-tauri/binaries/pdftoppm-${TRIPLE}"
-          chmod +x src-tauri/binaries/*
-          mkdir -p src-tauri/binaries/lib
-          dylibbundler -od -b \
-            -x "src-tauri/binaries/qpdf-${TRIPLE}" \
-            -x "src-tauri/binaries/pdftoppm-${TRIPLE}" \
-            -d src-tauri/binaries/lib \
-            -p @loader_path/../Resources/lib/ \
-            -s "$(brew --prefix)/lib" \
-            -s "$(brew --prefix qpdf)/lib" \
-            -s "$(brew --prefix poppler)/lib" \
-            < /dev/null
-          ls -la src-tauri/binaries src-tauri/binaries/lib
-
-      - name: Install Linux system dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+      - name: Install Linux build tools
+        if: matrix.name == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev librsvg2-dev patchelf libssl-dev libayatana-appindicator3-dev pkg-config build-essential qpdf poppler-utils
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev librsvg2-dev patchelf libssl-dev libayatana-appindicator3-dev
 
-      - name: Provision binaries (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
+      - name: Get qpdf and pdftoppm (macOS, Linux)
+        if: matrix.name != 'windows'
+        uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2
+        with:
+          environment-name: sidecars
+          create-args: >-
+            --override-channels -c conda-forge
+            qpdf=12.4.3 poppler=26.12.0
+
+      - name: Bundle qpdf and pdftoppm (macOS, Linux)
+        if: matrix.name != 'windows'
+        shell: bash -el {0}
         run: |
-          mkdir -p src-tauri/binaries/lib
-          cp "$(which qpdf)" src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu
-          cp "$(which pdftoppm)" src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
-          chmod +x src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
-          for bin in src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu; do
-            ldd "$bin" | awk '/=> \// {print $3}' | while read -r lib; do
-              case "$lib" in
-                /usr/lib/x86_64-linux-gnu/ld-linux*.so*|/lib/x86_64-linux-gnu/ld-linux*.so*|/lib/x86_64-linux-gnu/libc.so*|/lib/x86_64-linux-gnu/libm.so*|/lib/x86_64-linux-gnu/libdl.so*|/lib/x86_64-linux-gnu/libpthread.so*|/lib/x86_64-linux-gnu/librt.so*|/lib/x86_64-linux-gnu/libstdc++.so*|/lib/x86_64-linux-gnu/libgcc_s.so*|/usr/lib/x86_64-linux-gnu/libc.so*|/usr/lib/x86_64-linux-gnu/libm.so*|/usr/lib/x86_64-linux-gnu/libdl.so*|/usr/lib/x86_64-linux-gnu/libpthread.so*|/usr/lib/x86_64-linux-gnu/librt.so*|/usr/lib/x86_64-linux-gnu/libstdc++.so*|/usr/lib/x86_64-linux-gnu/libgcc_s.so*) ;;
-                *) cp -L "$lib" src-tauri/binaries/lib/ ;;
-              esac
-            done
-          done
-          for lib in src-tauri/binaries/lib/*.so*; do patchelf --set-rpath '$ORIGIN' "$lib" || true; done
-          patchelf --set-rpath '$ORIGIN/../lib/morph-pdf/lib' src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
-          ls -la src-tauri/binaries src-tauri/binaries/lib
+          micromamba list -n sidecars
+          python3 scripts/provision-sidecars.py ${{ matrix.target }} "$(micromamba run -n sidecars printenv CONDA_PREFIX)"
 
-      - name: Install frontend dependencies
-        run: npm ci
+      - name: Bundle qpdf and pdftoppm (Windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: ./scripts/provision-sidecars.ps1
 
-      - name: Update wry/webkit deps for current webkit2gtk (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: cargo update --manifest-path src-tauri/Cargo.toml -p wry -p webkit2gtk -p javascriptcore-rs -p soup2
-      - name: Build Tauri app (no release)
+      - run: npm ci
+
+      - name: Unit tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
+
+      - name: Build the installers
         run: npm run tauri build -- --target ${{ matrix.target }}
         env:
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
           APPLE_SIGNING_IDENTITY: "-"
-          TAURI_SKIP_NOTARIZATION: "true"
-          CI: "true"
 
-      - name: List bundle contents
-        shell: bash
-        run: find src-tauri/target/${{ matrix.target }}/release/bundle -type f | sort
-
-      - name: Bundle sizes and bundled libraries (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          du -h src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/*/* | sort -h
-          echo "--- binaries/lib ---"
-          du -h src-tauri/binaries/lib/* | sort -h
-          echo "--- total lib dir ---"
-          du -sh src-tauri/binaries/lib
-
-      - name: Smoke test sidecars from AppImage (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          APPIMAGE=$(ls src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage | head -1)
-          chmod +x "$APPIMAGE"
-          "$APPIMAGE" --appimage-extract > /dev/null
-          echo "--- extracted tree (bin/lib) ---"
-          find squashfs-root/usr -maxdepth 4 \( -name 'qpdf*' -o -name 'pdftoppm*' -o -name '*.so*' \) | head -50
-          QPDF=$(find squashfs-root -name 'qpdf' -type f | head -1)
-          PDFTOPPM=$(find squashfs-root -name 'pdftoppm' -type f | head -1)
-          echo "QPDF=$QPDF PDFTOPPM=$PDFTOPPM"
-          "$QPDF" --version
-          "$PDFTOPPM" -v
-          printf '%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%%%EOF\n' > /tmp/test.pdf
-          "$QPDF" --encrypt testpass testpass 256 -- /tmp/test.pdf /tmp/protected.pdf && echo PROTECT_OK
-          printf 'testpass\n' | "$QPDF" --password-file=- --decrypt /tmp/protected.pdf /tmp/unlocked.pdf && echo UNLOCK_OK
-          "$PDFTOPPM" -png -r 50 /tmp/unlocked.pdf /tmp/page && ls -la /tmp/page*.png && echo RENDER_OK
-          mkdir -p /tmp/debx && dpkg-deb -x src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb /tmp/debx
-          /tmp/debx/usr/bin/qpdf --version
-          /tmp/debx/usr/bin/pdftoppm -v
-          echo DEB_SIDECARS_OK
-
-      - name: Upload bundle artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: morphdf-${{ matrix.name }}-test
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/**
+          name: morphpdf-${{ matrix.name }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/
           if-no-files-found: error
+
+  # Install what customers get on a fresh machine and run the tools inside it.
+  # A build machine has extra libraries that can hide a broken package.
+  verify-macos:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-intel, os: macos-15-intel, arch: x86_64 }
+          - { name: macos-arm, os: macos-15, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: morphpdf-${{ matrix.name }}
+          path: bundle
+      - name: Check and run the app
+        run: |
+          set -euo pipefail
+          hdiutil attach -nobrowse -mountpoint /tmp/dmg "$(ls bundle/dmg/*.dmg)"
+          cp -R /tmp/dmg/MorphPDF.app /Applications/
+          app=/Applications/MorphPDF.app/Contents
+          for f in "$app"/MacOS/* "$app"/Resources/lib/*; do
+            lipo -archs "$f" | grep -qw ${{ matrix.arch }} || { echo "wrong chip: $f"; exit 1; }
+            min=$(otool -l "$f" | awk '/LC_BUILD_VERSION/{b=1} /LC_VERSION_MIN/{v=1} b&&/minos/{print $2; exit} v&&/version/{print $2; exit}')
+            [ "${min%%.*}" -le 11 ] || { echo "needs macOS $min: $f"; exit 1; }
+          done
+          codesign --verify --strict --deep --verbose=2 /Applications/MorphPDF.app
+          codesign -d --entitlements - "$app/MacOS/pdftoppm"
+          "$app/MacOS/MorphPDF" --self-test
+
+  verify-windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [nsis, msi]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: morphpdf-windows
+          path: bundle
+      - name: Install and run the app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ("${{ matrix.installer }}" -eq "nsis") {
+            $setup = Get-ChildItem bundle/nsis/*-setup.exe
+            Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          } else {
+            $setup = Get-ChildItem bundle/msi/*.msi
+            Start-Process msiexec.exe -ArgumentList "/i", "`"$($setup.FullName)`"", "/qn" -Wait
+          }
+          $exe = @("$env:LOCALAPPDATA\MorphPDF", "$env:LOCALAPPDATA\Programs\MorphPDF", "$env:ProgramFiles\MorphPDF") |
+            ForEach-Object { "$_\MorphPDF.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) { throw "MorphPDF was not installed" }
+          "Installed at $exe"
+          Get-ChildItem (Split-Path $exe) | Select-Object Name
+          $p = Start-Process $exe -ArgumentList "--self-test", "$PWD\report.txt" -Wait -PassThru
+          Get-Content report.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+  verify-linux:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: deb, image: "ubuntu:22.04" }
+          - { package: rpm, image: "fedora:41" }
+          - { package: appimage, image: "ubuntu:24.04" }
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: morphpdf-linux
+          path: bundle
+      - name: Install and run the app
+        run: |
+          set -eu
+          case ${{ matrix.package }} in
+            deb)
+              apt-get update -q
+              apt-get install -yq --no-install-recommends ./bundle/deb/*.deb fonts-dejavu-core
+              morph-pdf --self-test ;;
+            rpm)
+              dnf install -yq ./bundle/rpm/*.rpm dejavu-sans-fonts
+              morph-pdf --self-test ;;
+            appimage)
+              apt-get update -q
+              # Libraries every desktop has and AppImages therefore leave out.
+              apt-get install -yq --no-install-recommends fonts-dejavu-core libgtk-3-0t64 libegl1 libgl1 libgbm1
+              chmod +x bundle/appimage/*.AppImage
+              ./bundle/appimage/*.AppImage --appimage-extract-and-run --self-test ;;
+          esac

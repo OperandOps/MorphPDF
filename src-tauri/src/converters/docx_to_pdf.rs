@@ -63,6 +63,7 @@ pub fn convert(
     let mut current_layer = doc.get_page(page1).get_layer(layer1);
     let mut y_pos = max_y - margin_mm;
     let mut page_count = 1_u32;
+    let mut unsupported = 0_usize;
 
     // ── Render loop ───────────────────────────────────────────────────────
     for (idx, para) in paragraphs.iter().enumerate() {
@@ -115,7 +116,7 @@ pub fn convert(
                         let scale_x = disp_w / natural_w_mm;
                         let scale_y = disp_h / natural_h_mm;
 
-                        let pdf_image = Image::from_dynamic_image(&dyn_img);
+                        let pdf_image = Image::from_dynamic_image(&super::images_to_pdf::flatten(&dyn_img));
                         pdf_image.add_to_layer(
                             current_layer.clone(),
                             ImageTransform {
@@ -123,6 +124,7 @@ pub fn convert(
                                 translate_y: Some(Mm(img_y)),
                                 scale_x: Some(scale_x),
                                 scale_y: Some(scale_y),
+                                dpi: Some(96.0),
                                 ..Default::default()
                             },
                         );
@@ -152,7 +154,17 @@ pub fn convert(
 
         y_pos -= spacing_before;
 
-        let text = &para.text;
+        // The built-in fonts cover Latin text only. Show a visible "?" and tell
+        // the user, rather than silently dropping what was there.
+        let text = &para
+            .text
+            .chars()
+            .map(|c| match c {
+                '◦' => '-',
+                c if super::pdf_util::win_ansi(c).is_some() => c,
+                _ => { unsupported += 1; '?' }
+            })
+            .collect::<String>();
         if text.is_empty() { y_pos -= spacing_after; continue; }
 
         let chars_per_line = (usable_w / (font_size * 0.22)).floor() as usize;
@@ -188,7 +200,16 @@ pub fn convert(
     Ok(ConversionResult {
         success: true,
         output_path: output_path.to_string(),
-        message: format!("Converted to PDF ({} page{})", page_count, if page_count > 1 { "s" } else { "" }),
+        message: format!(
+            "Converted to PDF ({} page{}){}",
+            page_count,
+            if page_count > 1 { "s" } else { "" },
+            if unsupported > 0 {
+                format!(". {unsupported} characters aren't supported yet and were replaced with \"?\"")
+            } else {
+                String::new()
+            }
+        ),
     })
 }
 
@@ -303,17 +324,27 @@ fn parse_paragraph(xml: &str) -> Paragraph {
     }
 
     // ── Text extraction ───────────────────────────────────────────────────
-    let mut text_parts = Vec::new();
-    let mut search_pos = 0;
-    while let Some(t_start) = xml[search_pos..].find("<w:t") {
-        let abs = search_pos + t_start;
-        if let Some(gt) = xml[abs..].find('>') {
-            let cs = abs + gt + 1;
-            if let Some(close) = xml[cs..].find("</w:t>") {
-                text_parts.push(decode_xml_entities(&xml[cs..cs + close]));
-                search_pos = cs + close + 6;
-            } else { break; }
-        } else { break; }
+    let mut text_parts: Vec<String> = Vec::new();
+    let mut rest = xml;
+    while let Some(lt) = rest.find('<') {
+        rest = &rest[lt + 1..];
+        let Some(gt) = rest.find('>') else { break };
+        let (tag, after) = (&rest[..gt], &rest[gt + 1..]);
+        rest = after;
+        // The full name matters: <w:tab>, <w:tabs> and <w:tbl> also start "w:t".
+        let name = tag.trim_end_matches('/').split_whitespace().next().unwrap_or("");
+        match name {
+            "w:t" if !tag.ends_with('/') => {
+                let Some(end) = after.find("</w:t>") else { break };
+                text_parts.push(decode_xml_entities(&after[..end]));
+                rest = &after[end + 6..];
+            }
+            // Tab stops are declared as <w:tab w:val=...>; a typed tab has no value.
+            "w:tab" if !tag.contains("w:val") => text_parts.push("    ".into()),
+            "w:br" | "w:cr" => text_parts.push(" ".into()),
+            "w:noBreakHyphen" => text_parts.push("-".into()),
+            _ => {}
+        }
     }
 
     if xml.contains("<w:numId") {
@@ -366,12 +397,38 @@ fn extract_attr(xml: &str, tag: &str, attr: &str) -> Option<String> {
     Some(section[attr_start..attr_end].to_string())
 }
 
+/// Decode XML entities in one pass, so "&amp;lt;" stays the text "&lt;".
 fn decode_xml_entities(s: &str) -> String {
-    s.replace("&amp;", "&")
-     .replace("&lt;",  "<")
-     .replace("&gt;",  ">")
-     .replace("&quot;","\"")
-     .replace("&apos;","'")
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        rest = &rest[amp..];
+        let decoded = rest.find(';').and_then(|end| {
+            let name = &rest[1..end];
+            let c = match name {
+                "amp" => '&',
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                _ => {
+                    let num = name.strip_prefix('#')?;
+                    let code = match num.strip_prefix(['x', 'X']) {
+                        Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                        None => num.parse().ok()?,
+                    };
+                    char::from_u32(code)?
+                }
+            };
+            Some((c, end + 1))
+        });
+        let (c, used) = decoded.unwrap_or(('&', 1));
+        out.push(c);
+        rest = &rest[used..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn word_wrap(text: &str, max_chars: usize) -> Vec<String> {
