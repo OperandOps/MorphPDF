@@ -83,3 +83,5 @@ for path in programs + sorted(libdir.iterdir()):
         sh("patchelf", "--force-rpath", "--set-rpath", rpath, path)
 
 print(f"{len(done)} libraries, {sum(f.stat().st_size for f in libdir.iterdir()) / 1e6:.1f} MB")
+for f in sorted(libdir.iterdir(), key=lambda f: -f.stat().st_size)[:12]:
+    print(f"  {f.stat().st_size / 1e6:6.1f} MB  {f.name}")

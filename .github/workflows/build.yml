@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push replaces the run before it.
+concurrency:
+  group: build-${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     strategy:
@@ -66,6 +71,9 @@ jobs:
         run: ./scripts/provision-sidecars.ps1
 
       - run: npm ci
+
+      # Tauri embeds dist/ at compile time, so the tests need it too.
+      - run: npm run build
 
       - name: Unit tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
