@@ -26,6 +26,9 @@ jobs:
           - platform: macos-latest
             target: aarch64-apple-darwin
             name: macos-arm
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            name: linux
 
     runs-on: ${{ matrix.platform }}
 
@@ -55,14 +58,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libgtk-3-dev \
-            libwebkit2gtk-4.0-dev=2.36.* \
-            libappindicator3-dev \
+            libwebkit2gtk-4.0-dev \
             librsvg2-dev \
             patchelf \
             libssl-dev \
             libayatana-appindicator3-dev \
             pkg-config \
-            build-essential
+            build-essential qpdf poppler-utils
 
       # ── Bundled binaries ───────────────────────────────────────────────────
 
@@ -112,7 +114,7 @@ jobs:
       - name: Provision binaries (macOS)
         if: matrix.platform == 'macos-latest'
         run: |
-          brew install qpdf poppler
+          brew install qpdf poppler dylibbundler
           mkdir -p src-tauri/binaries
 
           # Detect target triple for naming
@@ -125,21 +127,46 @@ jobs:
           cp "$(which qpdf)"      "src-tauri/binaries/qpdf-${TRIPLE}"
           cp "$(which pdftoppm)"  "src-tauri/binaries/pdftoppm-${TRIPLE}"
           chmod +x src-tauri/binaries/*
+          # Bundle qpdf/poppler dylibs and rewrite install names to the app Resources/lib dir
+          mkdir -p src-tauri/binaries/lib
+          dylibbundler -od -b \
+            -x "src-tauri/binaries/qpdf-${TRIPLE}" \
+            -x "src-tauri/binaries/pdftoppm-${TRIPLE}" \
+            -d src-tauri/binaries/lib \
+            -p @loader_path/../Resources/lib/ \
+            -s "$(brew --prefix)/lib" \
+            -s "$(brew --prefix qpdf)/lib" \
+            -s "$(brew --prefix poppler)/lib" \
+            < /dev/null
+          ls -la src-tauri/binaries/lib
 
       - name: Provision binaries (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: |
-          sudo apt-get install -y qpdf poppler-utils
-          mkdir -p src-tauri/binaries
+          mkdir -p src-tauri/binaries/lib
           cp "$(which qpdf)"      src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu
           cp "$(which pdftoppm)"  src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
-          chmod +x src-tauri/binaries/*
+          chmod +x src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
+          for bin in src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu; do
+            ldd "$bin" | awk '/=> \// {print $3}' | while read -r lib; do
+              case "$lib" in
+                /usr/lib/x86_64-linux-gnu/ld-linux*.so*|/lib/x86_64-linux-gnu/ld-linux*.so*|/lib/x86_64-linux-gnu/libc.so*|/lib/x86_64-linux-gnu/libm.so*|/lib/x86_64-linux-gnu/libdl.so*|/lib/x86_64-linux-gnu/libpthread.so*|/lib/x86_64-linux-gnu/librt.so*|/lib/x86_64-linux-gnu/libstdc++.so*|/lib/x86_64-linux-gnu/libgcc_s.so*|/usr/lib/x86_64-linux-gnu/libc.so*|/usr/lib/x86_64-linux-gnu/libm.so*|/usr/lib/x86_64-linux-gnu/libdl.so*|/usr/lib/x86_64-linux-gnu/libpthread.so*|/usr/lib/x86_64-linux-gnu/librt.so*|/usr/lib/x86_64-linux-gnu/libstdc++.so*|/usr/lib/x86_64-linux-gnu/libgcc_s.so*) ;;
+                *) cp -L "$lib" src-tauri/binaries/lib/ ;;
+              esac
+            done
+          done
+          for lib in src-tauri/binaries/lib/*.so*; do patchelf --set-rpath '$ORIGIN' "$lib" || true; done
+          patchelf --set-rpath '$ORIGIN/../lib/MorphPDF/lib' src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
+          ls -la src-tauri/binaries src-tauri/binaries/lib
 
       # ── Build ──────────────────────────────────────────────────────────────
 
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Update wry/webkit deps for current webkit2gtk (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: cargo update --manifest-path src-tauri/Cargo.toml -p wry -p webkit2gtk -p javascriptcore-rs -p soup2
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
         with:
