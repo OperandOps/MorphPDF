@@ -120,7 +120,7 @@ jobs:
             done
           done
           for lib in src-tauri/binaries/lib/*.so*; do patchelf --set-rpath '$ORIGIN' "$lib" || true; done
-          patchelf --set-rpath '$ORIGIN/../lib/MorphPDF/lib' src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
+          patchelf --set-rpath '$ORIGIN/../lib/morph-pdf/lib' src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
           ls -la src-tauri/binaries src-tauri/binaries/lib
 
       - name: Install frontend dependencies
@@ -168,6 +168,10 @@ jobs:
           "$QPDF" --encrypt testpass testpass 256 -- /tmp/test.pdf /tmp/protected.pdf && echo PROTECT_OK
           printf 'testpass\n' | "$QPDF" --password-file=- --decrypt /tmp/protected.pdf /tmp/unlocked.pdf && echo UNLOCK_OK
           "$PDFTOPPM" -png -r 50 /tmp/unlocked.pdf /tmp/page && ls -la /tmp/page*.png && echo RENDER_OK
+          mkdir -p /tmp/debx && dpkg-deb -x src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb /tmp/debx
+          /tmp/debx/usr/bin/qpdf --version
+          /tmp/debx/usr/bin/pdftoppm -v
+          echo DEB_SIDECARS_OK
 
       - name: Upload bundle artifacts
         uses: actions/upload-artifact@v4
