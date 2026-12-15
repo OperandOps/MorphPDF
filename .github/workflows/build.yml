@@ -114,7 +114,7 @@ jobs:
           for bin in src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu; do
             ldd "$bin" | awk '/=> \// {print $3}' | while read -r lib; do
               case "$lib" in
-                /lib/*|/usr/lib/x86_64-linux-gnu/libc.so*|/usr/lib/x86_64-linux-gnu/libm.so*|/usr/lib/x86_64-linux-gnu/libdl.so*|/usr/lib/x86_64-linux-gnu/libpthread.so*|/usr/lib/x86_64-linux-gnu/librt.so*|/usr/lib/x86_64-linux-gnu/libstdc++.so*|/usr/lib/x86_64-linux-gnu/libgcc_s.so*) ;;
+                /usr/lib/x86_64-linux-gnu/ld-linux*.so*|/lib/x86_64-linux-gnu/ld-linux*.so*|/lib/x86_64-linux-gnu/libc.so*|/lib/x86_64-linux-gnu/libm.so*|/lib/x86_64-linux-gnu/libdl.so*|/lib/x86_64-linux-gnu/libpthread.so*|/lib/x86_64-linux-gnu/librt.so*|/lib/x86_64-linux-gnu/libstdc++.so*|/lib/x86_64-linux-gnu/libgcc_s.so*|/usr/lib/x86_64-linux-gnu/libc.so*|/usr/lib/x86_64-linux-gnu/libm.so*|/usr/lib/x86_64-linux-gnu/libdl.so*|/usr/lib/x86_64-linux-gnu/libpthread.so*|/usr/lib/x86_64-linux-gnu/librt.so*|/usr/lib/x86_64-linux-gnu/libstdc++.so*|/usr/lib/x86_64-linux-gnu/libgcc_s.so*) ;;
                 *) cp -L "$lib" src-tauri/binaries/lib/ ;;
               esac
             done
