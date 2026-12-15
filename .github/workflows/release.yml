@@ -112,7 +112,7 @@ jobs:
       - name: Provision binaries (macOS)
         if: matrix.platform == 'macos-latest'
         run: |
-          brew install qpdf poppler
+          brew install qpdf poppler dylibbundler
           mkdir -p src-tauri/binaries
 
           # Detect target triple for naming
@@ -125,6 +125,14 @@ jobs:
           cp "$(which qpdf)"      "src-tauri/binaries/qpdf-${TRIPLE}"
           cp "$(which pdftoppm)"  "src-tauri/binaries/pdftoppm-${TRIPLE}"
           chmod +x src-tauri/binaries/*
+          # Bundle qpdf/poppler dylibs and rewrite install names to the app Resources/lib dir
+          mkdir -p src-tauri/binaries/lib
+          dylibbundler -od -b \
+            -x "src-tauri/binaries/qpdf-${TRIPLE}" \
+            -x "src-tauri/binaries/pdftoppm-${TRIPLE}" \
+            -d src-tauri/binaries/lib \
+            -p @loader_path/../Resources/lib/
+          ls -la src-tauri/binaries/lib
 
       - name: Provision binaries (Linux)
         if: matrix.platform == 'ubuntu-22.04'
