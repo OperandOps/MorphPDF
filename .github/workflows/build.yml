@@ -142,6 +142,33 @@ jobs:
         shell: bash
         run: find src-tauri/target/${{ matrix.target }}/release/bundle -type f | sort
 
+      - name: Bundle sizes and bundled libraries (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          du -h src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/*/* | sort -h
+          echo "--- binaries/lib ---"
+          du -h src-tauri/binaries/lib/* | sort -h
+          echo "--- total lib dir ---"
+          du -sh src-tauri/binaries/lib
+
+      - name: Smoke test sidecars from AppImage (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          APPIMAGE=$(ls src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage | head -1)
+          chmod +x "$APPIMAGE"
+          "$APPIMAGE" --appimage-extract > /dev/null
+          echo "--- extracted tree (bin/lib) ---"
+          find squashfs-root/usr -maxdepth 4 \( -name 'qpdf*' -o -name 'pdftoppm*' -o -name '*.so*' \) | head -50
+          QPDF=$(find squashfs-root -name 'qpdf' -type f | head -1)
+          PDFTOPPM=$(find squashfs-root -name 'pdftoppm' -type f | head -1)
+          echo "QPDF=$QPDF PDFTOPPM=$PDFTOPPM"
+          "$QPDF" --version
+          "$PDFTOPPM" -v
+          printf '%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%%%EOF\n' > /tmp/test.pdf
+          "$QPDF" --encrypt testpass testpass 256 -- /tmp/test.pdf /tmp/protected.pdf && echo PROTECT_OK
+          printf 'testpass\n' | "$QPDF" --password-file=- --decrypt /tmp/protected.pdf /tmp/unlocked.pdf && echo UNLOCK_OK
+          "$PDFTOPPM" -png -r 50 /tmp/unlocked.pdf /tmp/page && ls -la /tmp/page*.png && echo RENDER_OK
+
       - name: Upload bundle artifacts
         uses: actions/upload-artifact@v4
         with:
