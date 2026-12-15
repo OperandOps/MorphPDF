@@ -80,6 +80,7 @@ for path in programs + sorted(libdir.iterdir()):
     else:
         # The .deb and .rpm put resources in different folders.
         rpath = "$ORIGIN/../lib/morph-pdf/lib:$ORIGIN/../lib/morph-pdf/binaries/lib" if program else "$ORIGIN"
+        sh("strip", "--strip-unneeded", path)
         sh("patchelf", "--force-rpath", "--set-rpath", rpath, path)
 
 print(f"{len(done)} libraries, {sum(f.stat().st_size for f in libdir.iterdir()) / 1e6:.1f} MB")
