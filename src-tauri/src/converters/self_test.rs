@@ -31,6 +31,24 @@ pub fn run() -> Result<(), String> {
     create_pdf::create(&path("blank.pdf"), Some(&opts), quiet).map_err(err("create"))?;
     watermark_pdf::convert(&read("blank.pdf")?, &path("text.pdf"), Some(&opts), quiet).map_err(err("watermark"))?;
 
+    // Page tools: the result must open again with the right number of pages.
+    let pages = |name: &str| -> Result<usize, String> {
+        pdf_util::load(&read(name)?.data).map(|d| d.get_pages().len()).map_err(|e| format!("{name}: {e}"))
+    };
+    let edit = ConversionOptions { pages: Some("2".into()), page_order: Some("2,0,1".into()), ..Default::default() };
+    let text = read("text.pdf")?;
+    merge_pdfs::convert(&[text.clone(), text.clone()], &path("merged.pdf"), None, quiet).map_err(err("merge"))?;
+    manage_pages::convert(&text, &path("managed.pdf"), Some(&edit), quiet).map_err(err("page manager"))?;
+    redact_pdf::convert(&text, &path("redacted.pdf"), Some(&edit), quiet).map_err(err("redact"))?;
+    compress_pdf::convert(&text, &path("small.pdf"), None, quiet).map_err(err("compress"))?;
+    split_pdf::convert(&text, &path("split.zip"), None, quiet).map_err(err("split"))?;
+    for (name, want) in [("merged.pdf", 4), ("managed.pdf", 3), ("redacted.pdf", 2), ("small.pdf", 2)] {
+        let got = pages(name)?;
+        if got != want {
+            return Err(format!("{name}: expected {want} pages, got {got}"));
+        }
+    }
+
     protect_pdf::convert(&read("text.pdf")?, &path("locked.pdf"), Some(&opts), &qpdf, quiet).map_err(err("protect"))?;
     if pdf_util::load(&read("locked.pdf")?.data).is_ok() {
         return Err("protect: the output is not encrypted".into());
