@@ -156,7 +156,7 @@ jobs:
             done
           done
           for lib in src-tauri/binaries/lib/*.so*; do patchelf --set-rpath '$ORIGIN' "$lib" || true; done
-          patchelf --set-rpath '$ORIGIN/../lib/MorphPDF/lib' src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
+          patchelf --set-rpath '$ORIGIN/../lib/morph-pdf/lib' src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
           ls -la src-tauri/binaries src-tauri/binaries/lib
 
       # ── Build ──────────────────────────────────────────────────────────────
