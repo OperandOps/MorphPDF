@@ -126,6 +126,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Update wry/webkit deps for current webkit2gtk (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: cargo update --manifest-path src-tauri/Cargo.toml -p wry -p webkit2gtk -p javascriptcore-rs -p soup2
       - name: Build Tauri app (no release)
         run: npm run tauri build -- --target ${{ matrix.target }}
         env:
