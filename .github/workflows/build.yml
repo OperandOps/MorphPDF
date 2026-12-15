@@ -88,7 +88,11 @@ jobs:
             -x "src-tauri/binaries/qpdf-${TRIPLE}" \
             -x "src-tauri/binaries/pdftoppm-${TRIPLE}" \
             -d src-tauri/binaries/lib \
-            -p @loader_path/../Resources/lib/
+            -p @loader_path/../Resources/lib/ \
+            -s "$(brew --prefix)/lib" \
+            -s "$(brew --prefix qpdf)/lib" \
+            -s "$(brew --prefix poppler)/lib" \
+            < /dev/null
           ls -la src-tauri/binaries src-tauri/binaries/lib
 
       - name: Install frontend dependencies
