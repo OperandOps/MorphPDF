@@ -1,7 +1,9 @@
 name: Release
 
-# Push a tag like v1.7.2 to build a DRAFT release. Customers see nothing, and
-# no installed app is offered the update, until you press Publish on GitHub.
+# Push a tag like v1.7.2 to build, test and collect the installers in a DRAFT
+# release. Only people with write access can see a draft. Download the files,
+# try them, and upload them to Gumroad. Do NOT publish the draft: that would
+# make the paid installers free to download.
 on:
   push:
     tags: ['v*']
@@ -29,77 +31,33 @@ jobs:
   verify:
     needs: check-version
     uses: ./.github/workflows/build.yml
-    secrets: inherit
 
-  release:
+  # Uses the exact files that were just installed and tested.
+  draft:
     needs: verify
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: windows, os: windows-latest, target: x86_64-pc-windows-msvc }
-          # Each Mac build runs on its own kind of chip, so the bundled programs
-          # always match the app.
-          - { name: macos-intel, os: macos-15-intel, target: x86_64-apple-darwin }
-          - { name: macos-arm, os: macos-15, target: aarch64-apple-darwin }
-          - { name: linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-    runs-on: ${{ matrix.os }}
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          node-version: 20
-          cache: npm
+          path: installers
+          merge-multiple: true
 
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
-          targets: ${{ matrix.target }}
-
-      - name: Install Linux build tools
-        if: matrix.name == 'linux'
+      - name: Create the draft release
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev librsvg2-dev patchelf libssl-dev libayatana-appindicator3-dev
+          cd installers
+          [ "$(ls | wc -l)" -eq 7 ] || { ls; echo "expected 7 installers"; exit 1; }
+          sha256sum * | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "MorphPDF $GITHUB_REF_NAME (do not publish)" \
+            --notes "Installers for Gumroad. Publishing this would make them free to download." *
 
-      - name: Get qpdf and pdftoppm (macOS, Linux)
-        if: matrix.name != 'windows'
-        uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2
-        with:
-          environment-name: sidecars
-          create-args: >-
-            --override-channels -c conda-forge
-            qpdf=12.4.3 poppler=26.12.0
-
-      - name: Bundle qpdf and pdftoppm (macOS, Linux)
-        if: matrix.name != 'windows'
-        shell: bash -el {0}
+      - name: Delete the public copies
         run: |
-          micromamba list -n sidecars
-          python3 scripts/provision-sidecars.py ${{ matrix.target }} "$(micromamba run -n sidecars printenv CONDA_PREFIX)"
-
-      - name: Bundle qpdf and pdftoppm (Windows)
-        if: matrix.name == 'windows'
-        shell: pwsh
-        run: ./scripts/provision-sidecars.ps1
-
-      - run: npm ci
-
-      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'MorphPDF ${{ github.ref_name }}'
-          releaseBody: 'Download the installer for your platform below.'
-          releaseDraft: true
-          prerelease: false
-          args: --target ${{ matrix.target }}
-          includeUpdaterJson: true
-          updaterJsonPreferNsis: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
-          TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: "-"
+          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].id' |
+            while read -r id; do gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"; done

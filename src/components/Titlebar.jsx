@@ -24,50 +24,6 @@ export function initTheme() {
   return theme;
 }
 
-// The app never checks by itself. It only goes online when this is clicked.
-function UpdateButton() {
-  const [state, setState] = useState({ step: 'idle' });
-
-  const onClick = async () => {
-    if (state.step === 'busy' || !window.__TAURI__) return;
-    const { invoke } = await import('@tauri-apps/api/tauri');
-    const installing = state.step === 'ready';
-    setState({ step: 'busy', text: installing ? 'Installing…' : 'Checking…' });
-    try {
-      if (installing) {
-        await invoke('install_update');
-        return; // the app restarts
-      }
-      const u = await invoke('check_for_update');
-      if (!u.available) setState({ step: 'idle', text: 'Up to date' });
-      else if (u.can_install) setState({ step: 'ready', text: `Install v${u.version}` });
-      else setState({ step: 'idle', text: `v${u.version} is out: download it from Gumroad` });
-    } catch (e) {
-      console.error('Update failed:', e);
-      setState({ step: 'idle', text: installing ? 'Update failed. Try again' : "Couldn't check. Are you online?" });
-    }
-  };
-
-  return (
-    <button
-      onClick={onClick}
-      title="Check for updates. This is the only time MorphPDF goes online."
-      style={{
-        fontFamily: 'var(--font-mono)',
-        fontSize: 10,
-        color: state.step === 'ready' ? 'var(--accent-blue)' : 'var(--text-muted)',
-        background: 'rgba(255,255,255,0.03)',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: 4,
-        padding: '3px 8px',
-        cursor: 'pointer',
-      }}
-    >
-      v{version} · {state.text || 'Check for updates'}
-    </button>
-  );
-}
-
 export default function Titlebar() {
   const [theme, setTheme] = useState(getInitialTheme);
 
@@ -151,7 +107,17 @@ export default function Titlebar() {
           {isDark ? '☀️' : '🌙'}
         </button>
 
-        <UpdateButton />
+        <div style={{
+          fontFamily: 'var(--font-mono)',
+          fontSize: 10,
+          color: 'var(--text-muted)',
+          background: 'rgba(255,255,255,0.03)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 4,
+          padding: '3px 8px',
+        }}>
+          v{version}
+        </div>
       </div>
     </div>
   );

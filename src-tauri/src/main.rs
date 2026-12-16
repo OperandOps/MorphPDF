@@ -297,50 +297,6 @@ async fn get_pdf_info(file_refs: Vec<FileRef>) -> Result<serde_json::Value, Stri
     guarded(move || converters::pdf_info::get_info(&load_refs(&file_refs)?[0]))
 }
 
-// ─── Updates ──────────────────────────────────────────────────────────────────
-// Nothing here runs by itself. MorphPDF only goes online when the user clicks
-// the update button.
-
-#[derive(Debug, Serialize)]
-struct UpdateInfo {
-    available: bool,
-    version: String,
-    /// False for .deb and .rpm installs, which Tauri cannot update in place.
-    can_install: bool,
-}
-
-fn updater(app: &tauri::AppHandle) -> tauri::updater::UpdateBuilder<tauri::Wry> {
-    let builder = app.updater();
-    // latest.json lists both Windows installers. Ask for the one this copy came
-    // from, or the update would be installed next to it as a second copy.
-    #[cfg(target_os = "windows")]
-    let builder = {
-        let nsis = std::env::current_exe().is_ok_and(|exe| exe.with_file_name("uninstall.exe").is_file());
-        builder.target(if nsis { "windows-x86_64-nsis" } else { "windows-x86_64-msi" })
-    };
-    builder
-}
-
-#[tauri::command]
-async fn check_for_update(app_handle: tauri::AppHandle) -> Result<UpdateInfo, String> {
-    let update = updater(&app_handle).check().await.map_err(|e| e.to_string())?;
-    Ok(UpdateInfo {
-        available: update.is_update_available(),
-        version: update.latest_version().to_string(),
-        can_install: !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some(),
-    })
-}
-
-#[tauri::command]
-async fn install_update(app_handle: tauri::AppHandle) -> Result<(), String> {
-    let update = updater(&app_handle).check().await.map_err(|e| e.to_string())?;
-    if update.is_update_available() {
-        update.download_and_install().await.map_err(|e| e.to_string())?;
-        app_handle.restart();
-    }
-    Ok(())
-}
-
 // ─── Entry Point ──────────────────────────────────────────────────────────────
 
 fn main() {
@@ -367,7 +323,6 @@ fn main() {
             protect_pdf, unlock_pdf,
             create_pdf, watermark_pdf, redact_pdf, add_page_numbers, manage_pages,
             show_in_folder, get_pdf_info,
-            check_for_update, install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MorphPDF");

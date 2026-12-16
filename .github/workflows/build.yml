@@ -85,14 +85,24 @@ jobs:
       - name: Build the installers
         run: npm run tauri build -- --target ${{ matrix.target }}
         env:
-          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
-          TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
           APPLE_SIGNING_IDENTITY: "-"
 
+      - name: Collect the installers
+        shell: bash
+        run: |
+          mkdir installers
+          cd src-tauri/target/${{ matrix.target }}/release/bundle
+          find . -maxdepth 2 -type f \( -name '*-setup.exe' -o -name '*.msi' -o -name '*.dmg' \
+            -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} "$GITHUB_WORKSPACE/installers/" \;
+          ls -l "$GITHUB_WORKSPACE/installers"
+
+      # Anyone signed in to GitHub can download these while they exist, and the
+      # installers are sold on Gumroad. Keep them only as long as CI needs them.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: morphpdf-${{ matrix.name }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/
+          path: installers/
+          retention-days: 1
           if-no-files-found: error
 
   # Install what customers get on a fresh machine and run the tools inside it.
@@ -105,7 +115,7 @@ jobs:
       matrix:
         include:
           - { name: macos-intel, os: macos-15-intel, arch: x86_64 }
-          - { name: macos-arm, os: macos-15, arch: arm64 }
+          - { name: macos-arm, os: macos-latest, arch: arm64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -115,7 +125,7 @@ jobs:
       - name: Check and run the app
         run: |
           set -euo pipefail
-          hdiutil attach -nobrowse -mountpoint /tmp/dmg "$(ls bundle/dmg/*.dmg)"
+          hdiutil attach -nobrowse -mountpoint /tmp/dmg "$(ls bundle/*.dmg)"
           cp -R /tmp/dmg/MorphPDF.app /Applications/
           app=/Applications/MorphPDF.app/Contents
           for f in "$app"/MacOS/* "$app"/Resources/lib/*; do
@@ -145,10 +155,10 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           if ("${{ matrix.installer }}" -eq "nsis") {
-            $setup = Get-ChildItem bundle/nsis/*-setup.exe
+            $setup = Get-ChildItem bundle/*-setup.exe
             Start-Process $setup.FullName -ArgumentList "/S" -Wait
           } else {
-            $setup = Get-ChildItem bundle/msi/*.msi
+            $setup = Get-ChildItem bundle/*.msi
             Start-Process msiexec.exe -ArgumentList "/i", "`"$($setup.FullName)`"", "/qn" -Wait
           }
           $exe = @("$env:LOCALAPPDATA\MorphPDF", "$env:LOCALAPPDATA\Programs\MorphPDF", "$env:ProgramFiles\MorphPDF") |
@@ -183,15 +193,15 @@ jobs:
           case ${{ matrix.package }} in
             deb)
               apt-get update -q
-              apt-get install -yq --no-install-recommends ./bundle/deb/*.deb fonts-dejavu-core
+              apt-get install -yq --no-install-recommends ./bundle/*.deb fonts-dejavu-core
               morph-pdf --self-test ;;
             rpm)
-              dnf install -yq ./bundle/rpm/*.rpm dejavu-sans-fonts
+              dnf install -yq ./bundle/*.rpm dejavu-sans-fonts
               morph-pdf --self-test ;;
             appimage)
               apt-get update -q
               # Libraries every desktop has and AppImages therefore leave out.
               apt-get install -yq --no-install-recommends fonts-dejavu-core libgtk-3-0t64 libegl1 libgl1 libgbm1
-              chmod +x bundle/appimage/*.AppImage
-              ./bundle/appimage/*.AppImage --appimage-extract-and-run --self-test ;;
+              chmod +x bundle/*.AppImage
+              ./bundle/*.AppImage --appimage-extract-and-run --self-test ;;
           esac
