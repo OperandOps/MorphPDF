@@ -75,11 +75,7 @@ jobs:
       # Tauri embeds dist/ at compile time, so the tests need it too.
       - run: npm run build
 
-      # The unit-test program crashes on Windows before it reaches any PDF code
-      # (0xc0000005 in a page-number test). Cause not known yet. On Windows the
-      # tools are checked by the self-test in the installed app instead.
       - name: Unit tests
-        if: matrix.name != 'windows'
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
 
       - name: Build the installers
@@ -166,7 +162,12 @@ jobs:
           if (-not $exe) { throw "MorphPDF was not installed" }
           "Installed at $exe"
           Get-ChildItem (Split-Path $exe) | Select-Object Name
+          # See build.rs: this import crashes the app, but not on every run.
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          if ([Text.Encoding]::ASCII.GetString($bytes).Contains("vertdll.dll")) { throw "MorphPDF.exe links vertdll.dll" }
           $p = Start-Process $exe -ArgumentList "--self-test", "$PWD\report.txt" -Wait -PassThru
+          "Exit code 0x{0:X8}" -f $p.ExitCode
+          if (-not (Test-Path report.txt)) { throw "The app crashed before writing its report" }
           Get-Content report.txt
           if ($p.ExitCode -ne 0) { exit 1 }
 
