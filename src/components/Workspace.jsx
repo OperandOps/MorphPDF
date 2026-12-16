@@ -335,9 +335,9 @@ function ToolOptions({ tool, options, setOpt }) {
           borderRadius: 8, fontSize: 11,
           color: '#f87171', lineHeight: 1.55,
         }}>
-          ⚠️ <strong>This is permanent.</strong> Content streams, fonts, images, and annotations
-          on the selected pages are destroyed and cannot be recovered — not even with a PDF editor.
-          Work on a copy if you're unsure.
+          ⚠️ <strong>This is permanent.</strong> Everything on the selected pages is removed from the new file.
+          Bookmarks, tags, attachments and document properties are removed too, because they can
+          repeat what was on those pages. Text on other pages is not checked.
         </div>
       </>
     );

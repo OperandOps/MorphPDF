@@ -107,7 +107,6 @@ export default function Titlebar() {
           {isDark ? '☀️' : '🌙'}
         </button>
 
-        {/* Version tag */}
         <div style={{
           fontFamily: 'var(--font-mono)',
           fontSize: 10,

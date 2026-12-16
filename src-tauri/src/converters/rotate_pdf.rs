@@ -1,5 +1,6 @@
+use super::pdf_util;
 use crate::{ConversionOptions, ConversionResult, FileData};
-use lopdf::{Document, Object};
+use lopdf::Object;
 
 /// Rotate all pages (or specific pages) of a PDF.
 ///
@@ -13,15 +14,7 @@ pub fn convert(
     progress: impl Fn(u8),
 ) -> Result<ConversionResult, Box<dyn std::error::Error>> {
     progress(5);
-    // Guard against OOM — reject files over 500MB before loading
-    const MAX_BYTES: usize = 500 * 1024 * 1024;
-    if file.data.len() > MAX_BYTES {
-        return Err(format!(
-            "File too large ({:.0} MB). MorphPDF handles files up to 500 MB.",
-            file.data.len() as f64 / (1024.0 * 1024.0)
-        ).into());
-    }
-    let mut doc = Document::load_mem(&file.data)?;
+    let mut doc = pdf_util::load(&file.data)?;
 
     let rotation = options
         .and_then(|o| o.rotation)
@@ -49,24 +42,13 @@ pub fn convert(
             continue;
         }
 
-        if let Ok(Object::Dictionary(ref mut dict)) = doc.get_object_mut(page_id) {
-            // Get existing rotation
-            let existing = dict
-                .get(b"Rotate")
-                .ok()
-                .and_then(|v| {
-                    if let Object::Integer(n) = v { Some(*n as i32) } else { None }
-                })
-                .unwrap_or(0);
-
-            let new_rotation = ((existing + rotation) % 360 + 360) % 360;
-            dict.set("Rotate", Object::Integer(new_rotation as i64));
-            rotated_count += 1;
-        }
+        let new_rotation = (pdf_util::rotation(&doc, page_id) + rotation as i64).rem_euclid(360);
+        doc.get_object_mut(page_id)?.as_dict_mut()?.set("Rotate", Object::Integer(new_rotation));
+        rotated_count += 1;
     }
 
     progress(90);
-    doc.save(output_path)?;
+    pdf_util::save(&mut doc, output_path)?;
     progress(100);
 
     Ok(ConversionResult {

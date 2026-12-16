@@ -1,7 +1,8 @@
+use super::sidecar;
 use crate::{ConversionOptions, ConversionResult, FileData};
 use secrecy::{ExposeSecret, SecretString};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::Path;
 use zeroize::Zeroizing;
 
 /// Remove password protection from a PDF.
@@ -16,7 +17,7 @@ pub fn convert(
     file: &FileData,
     output_path: &str,
     options: Option<&ConversionOptions>,
-    qpdf_path: &PathBuf,
+    qpdf_path: &Path,
     progress: impl Fn(u8),
 ) -> Result<ConversionResult, Box<dyn std::error::Error>> {
     let raw = options
@@ -47,10 +48,6 @@ pub fn convert(
 
     progress(30);
 
-    let qpdf_dir = qpdf_path.parent()
-        .map(|p| p.to_path_buf())
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-
     // Build stdin payload in a Zeroizing buffer — scrubbed on drop
     let stdin_payload: Zeroizing<Vec<u8>> = Zeroizing::new({
         let mut v = Vec::new();
@@ -59,8 +56,7 @@ pub fn convert(
         v
     });
 
-    let result = std::process::Command::new(qpdf_path)
-        .current_dir(&qpdf_dir)
+    let result = sidecar::command(qpdf_path)
         .arg("--decrypt")
         .arg("--password-file=-")
         .arg(&input_path)
@@ -88,7 +84,7 @@ pub fn convert(
 
     progress(90);
 
-    if output.status.success() {
+    if sidecar::qpdf_succeeded(&output.status) {
         std::fs::copy(&output_temp, output_path)?;
         progress(100);
         Ok(ConversionResult {
@@ -106,8 +102,7 @@ pub fn convert(
             .collect::<Vec<_>>()
             .join(" | ");
 
-        if combined.to_lowercase().contains("password")
-            || combined.to_lowercase().contains("invalid") {
+        if combined.to_lowercase().contains("invalid password") {
             Err("Incorrect password.".into())
         } else if combined.is_empty() {
             Err(format!("qpdf exited with code {:?}", output.status.code()).into())

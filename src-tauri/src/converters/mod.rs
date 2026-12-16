@@ -1,4 +1,7 @@
 pub mod page_spec;
+pub mod pdf_util;
+pub mod sidecar;
+pub mod self_test;
 pub mod docx_to_pdf;
 pub mod pdf_to_docx;
 pub mod images_to_pdf;

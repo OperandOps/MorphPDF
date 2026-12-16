@@ -1,186 +1,63 @@
-name: Build & Release
+name: Release
 
+# Push a tag like v1.7.2 to build, test and collect the installers in a DRAFT
+# release. Only people with write access can see a draft. Download the files,
+# try them, and upload them to Gumroad. Do NOT publish the draft: that would
+# make the paid installers free to download.
 on:
   push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
+    tags: ['v*']
 
 permissions:
-  contents: write
-  packages: write
-  actions: read
+  contents: read
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-            target: x86_64-pc-windows-msvc
-            name: windows
-          - platform: macos-latest
-            target: x86_64-apple-darwin
-            name: macos-intel
-          - platform: macos-latest
-            target: aarch64-apple-darwin
-            name: macos-arm
-          - platform: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            name: linux
-
-    runs-on: ${{ matrix.platform }}
-
+  check-version:
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Rust cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-
-      - name: Install Linux system dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Every version number must match the tag
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libgtk-3-dev \
-            libwebkit2gtk-4.0-dev \
-            librsvg2-dev \
-            patchelf \
-            libssl-dev \
-            libayatana-appindicator3-dev \
-            pkg-config \
-            build-essential qpdf poppler-utils
-
-      # ── Bundled binaries ───────────────────────────────────────────────────
-
-      - name: Provision binaries (Windows)
-        if: matrix.platform == 'windows-latest'
-        shell: pwsh
-        run: |
-          $binDir = "src-tauri/binaries"
-          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
-
-          # ── qpdf ──────────────────────────────────────────────────────────
-          $qpdfVer = "11.9.1"
-          $qpdfUrl = "https://github.com/qpdf/qpdf/releases/download/v${qpdfVer}/qpdf-${qpdfVer}-msvc64.zip"
-          # Known SHA256 for qpdf 11.9.1 msvc64 — update this hash when bumping the version
-          $qpdfSha256 = "B5061E09AA45B63A36200C130B4CCE15DC322338EA91F698760C3B8732FC41EF"
-          Invoke-WebRequest -Uri $qpdfUrl -OutFile "qpdf.zip"
-          $actualHash = (Get-FileHash "qpdf.zip" -Algorithm SHA256).Hash
-          if ($actualHash -ne $qpdfSha256) {
-            Write-Error "SHA256 mismatch for qpdf.zip: expected $qpdfSha256 got $actualHash"
-            exit 1
-          }
-          Expand-Archive -Path "qpdf.zip" -DestinationPath "qpdf-release" -Force
-          $qpdfBin = Get-ChildItem -Recurse -Path "qpdf-release" -Filter "qpdf.exe" | Select-Object -First 1
-          Copy-Item $qpdfBin.FullName "$binDir/qpdf-x86_64-pc-windows-msvc.exe"
-          # Copy all DLLs from the same bin folder
-          Get-ChildItem -Path $qpdfBin.DirectoryName -Filter "*.dll" |
-            ForEach-Object { Copy-Item $_.FullName $binDir }
-
-          # ── pdftoppm (poppler) ─────────────────────────────────────────────
-          $popplerVer = "24.08.0"
-          $popplerUrl = "https://github.com/oschwartz10612/poppler-windows/releases/download/v${popplerVer}-0/Release-${popplerVer}-0.zip"
-          # Known SHA256 for poppler 24.08.0 — update this hash when bumping the version
-          $popplerSha256 = "58A6F9AE269756231D2F9AA6CBA39D75FEC6DEACAF3C4A50683383B5F3D5A527"
-          Invoke-WebRequest -Uri $popplerUrl -OutFile "poppler.zip"
-          $actualPopplerHash = (Get-FileHash "poppler.zip" -Algorithm SHA256).Hash
-          if ($actualPopplerHash -ne $popplerSha256) {
-            Write-Error "SHA256 mismatch for poppler.zip: expected $popplerSha256 got $actualPopplerHash"
-            exit 1
-          }
-          Expand-Archive -Path "poppler.zip" -DestinationPath "poppler-release" -Force
-          $pdftoppmExe = Get-ChildItem -Recurse -Path "poppler-release" -Filter "pdftoppm.exe" | Select-Object -First 1
-          Copy-Item $pdftoppmExe.FullName "$binDir/pdftoppm-x86_64-pc-windows-msvc.exe"
-          # Copy all DLLs from the same bin folder
-          Get-ChildItem -Path $pdftoppmExe.DirectoryName -Filter "*.dll" |
-            ForEach-Object { Copy-Item $_.FullName $binDir }
-
-      - name: Provision binaries (macOS)
-        if: matrix.platform == 'macos-latest'
-        run: |
-          brew install qpdf poppler dylibbundler
-          mkdir -p src-tauri/binaries
-
-          # Detect target triple for naming
-          if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
-            TRIPLE="aarch64-apple-darwin"
-          else
-            TRIPLE="x86_64-apple-darwin"
-          fi
-
-          cp "$(which qpdf)"      "src-tauri/binaries/qpdf-${TRIPLE}"
-          cp "$(which pdftoppm)"  "src-tauri/binaries/pdftoppm-${TRIPLE}"
-          chmod +x src-tauri/binaries/*
-          # Bundle qpdf/poppler dylibs and rewrite install names to the app Resources/lib dir
-          mkdir -p src-tauri/binaries/lib
-          dylibbundler -od -b \
-            -x "src-tauri/binaries/qpdf-${TRIPLE}" \
-            -x "src-tauri/binaries/pdftoppm-${TRIPLE}" \
-            -d src-tauri/binaries/lib \
-            -p @loader_path/../Resources/lib/ \
-            -s "$(brew --prefix)/lib" \
-            -s "$(brew --prefix qpdf)/lib" \
-            -s "$(brew --prefix poppler)/lib" \
-            < /dev/null
-          ls -la src-tauri/binaries/lib
-
-      - name: Provision binaries (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          mkdir -p src-tauri/binaries/lib
-          cp "$(which qpdf)"      src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu
-          cp "$(which pdftoppm)"  src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
-          chmod +x src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
-          for bin in src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu; do
-            ldd "$bin" | awk '/=> \// {print $3}' | while read -r lib; do
-              case "$lib" in
-                /usr/lib/x86_64-linux-gnu/ld-linux*.so*|/lib/x86_64-linux-gnu/ld-linux*.so*|/lib/x86_64-linux-gnu/libc.so*|/lib/x86_64-linux-gnu/libm.so*|/lib/x86_64-linux-gnu/libdl.so*|/lib/x86_64-linux-gnu/libpthread.so*|/lib/x86_64-linux-gnu/librt.so*|/lib/x86_64-linux-gnu/libstdc++.so*|/lib/x86_64-linux-gnu/libgcc_s.so*|/usr/lib/x86_64-linux-gnu/libc.so*|/usr/lib/x86_64-linux-gnu/libm.so*|/usr/lib/x86_64-linux-gnu/libdl.so*|/usr/lib/x86_64-linux-gnu/libpthread.so*|/usr/lib/x86_64-linux-gnu/librt.so*|/usr/lib/x86_64-linux-gnu/libstdc++.so*|/usr/lib/x86_64-linux-gnu/libgcc_s.so*) ;;
-                *) cp -L "$lib" src-tauri/binaries/lib/ ;;
-              esac
-            done
+          want="${GITHUB_REF_NAME#v}"
+          for got in \
+            "$(jq -r .version package.json)" \
+            "$(jq -r .version package-lock.json)" \
+            "$(jq -r .package.version src-tauri/tauri.conf.json)" \
+            "$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)" \
+            "$(grep -A1 'name = "MorphPDF"' src-tauri/Cargo.lock | tail -1 | cut -d'"' -f2)"; do
+            [ "$got" = "$want" ] || { echo "found $got, expected $want"; exit 1; }
           done
-          for lib in src-tauri/binaries/lib/*.so*; do patchelf --set-rpath '$ORIGIN' "$lib" || true; done
-          patchelf --set-rpath '$ORIGIN/../lib/morph-pdf/lib' src-tauri/binaries/qpdf-x86_64-unknown-linux-gnu src-tauri/binaries/pdftoppm-x86_64-unknown-linux-gnu
-          ls -la src-tauri/binaries src-tauri/binaries/lib
 
-      # ── Build ──────────────────────────────────────────────────────────────
+  verify:
+    needs: check-version
+    uses: ./.github/workflows/build.yml
 
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Update wry/webkit deps for current webkit2gtk (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: cargo update --manifest-path src-tauri/Cargo.toml -p wry -p webkit2gtk -p javascriptcore-rs -p soup2
-      - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
+  # Uses the exact files that were just installed and tested.
+  draft:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'MorphPDF ${{ github.ref_name }}'
-          releaseBody: 'Download the installer for your platform below.'
-          releaseDraft: false
-          prerelease: false
-          args: --target ${{ matrix.target }}
-          includeUpdaterJson: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
-          TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: "-"
-          TAURI_SKIP_NOTARIZATION: "true"
-          CI: "true"
+          path: installers
+          merge-multiple: true
+
+      - name: Create the draft release
+        run: |
+          cd installers
+          [ "$(ls | wc -l)" -eq 7 ] || { ls; echo "expected 7 installers"; exit 1; }
+          sha256sum * | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "MorphPDF $GITHUB_REF_NAME (do not publish)" \
+            --notes "Installers for Gumroad. Publishing this would make them free to download." *
+
+      - name: Delete the public copies
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].id' |
+            while read -r id; do gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"; done

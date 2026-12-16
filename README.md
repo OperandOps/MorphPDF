@@ -40,7 +40,9 @@ Built with **Tauri + Rust** backend and **React** frontend.
 | Protect PDF | Add AES-256 password protection (bundled qpdf) |
 | Unlock PDF | Remove password protection (bundled qpdf) |
 
-All features work 100% offline. No cloud. No subscriptions.
+MorphPDF works 100% offline. It has no updater, telemetry or license check.
+
+**[Get the installers on Gumroad](https://operand.gumroad.com/l/MorphPDF)** for Windows, macOS and Linux. The source is here to read and build.
 
 ---
 
@@ -56,7 +58,7 @@ cargo tauri dev
 ### Bundled binaries (required before building)
 
 MorphPDF bundles qpdf and pdftoppm for protect/unlock and PDF→Images.
-Place the correct binaries in `src-tauri/binaries/` — see `src-tauri/binaries/README.md` for exact filenames and download links.
+Place the correct binaries in `src-tauri/binaries/` — see `src-tauri/binaries/README.md` for the scripts that fetch them.
 
 ---
 
@@ -92,25 +94,25 @@ cargo tauri build
 ```
 
 Output:
-- **Windows**: `src-tauri/target/release/bundle/nsis/MorphPDF_1.2.0_x64-setup.exe`
-- **macOS**: `src-tauri/target/release/bundle/dmg/MorphPDF_1.2.0_x64.dmg`
-- **Linux**: `src-tauri/target/release/bundle/appimage/MorphPDF_1.2.0_amd64.AppImage`
+- **Windows**: `src-tauri/target/release/bundle/nsis/MorphPDF_1.7.2_x64-setup.exe`
+- **macOS**: `src-tauri/target/release/bundle/dmg/MorphPDF_1.7.2_x64.dmg`
+- **Linux**: `src-tauri/target/release/bundle/appimage/morph-pdf_1.7.2_amd64.AppImage`
 
 ### Cross-platform builds via GitHub Actions
 ```bash
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.7.2
+git push origin v1.7.2
 ```
+
+This builds every installer, installs each one on a clean machine, runs the app's
+self-test, and collects the files in a **draft** release. Upload those files to
+Gumroad. Don't publish the draft, because that would make them free to download.
 
 ---
 
 ## Pre-Ship Checklist
 
-- [ ] Place qpdf binary in `src-tauri/binaries/` (see README there)
-- [ ] Place pdftoppm binary in `src-tauri/binaries/` (see README there)
-- [ ] Generate app icon: `cargo tauri icon your-logo.png`
-- [ ] Update version in `tauri.conf.json`
-- [ ] Replace `#gumroad-link` in landing page with real purchase link
+- [ ] Update the version in `package.json`, `tauri.conf.json` and `Cargo.toml`, plus both lockfiles
 - [ ] Test all 15 tools with real files on Windows
 - [ ] Build and test on macOS and Linux
 - [ ] Set up Gumroad/Lemon Squeezy product page

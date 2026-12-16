@@ -297,7 +297,3 @@ export default function App() {
     </div>
   );
 }
-
-// ─── Auto-updater ────────────────────────────────────────────────────────────
-// tauri.conf.json has "dialog": true — Tauri handles the full update flow
-// natively on launch (check → prompt → install). No JS code needed here.

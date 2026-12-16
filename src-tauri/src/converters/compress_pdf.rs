@@ -1,5 +1,6 @@
+use super::pdf_util;
 use crate::{ConversionOptions, ConversionResult, FileData};
-use lopdf::{Document, Object};
+use lopdf::Object;
 
 pub fn convert(
     file: &FileData,
@@ -19,10 +20,9 @@ pub fn convert(
     let original_size = file.data.len();
     progress(10);
 
-    let mut doc = Document::load_mem(&file.data)?;
+    let mut doc = pdf_util::load(&file.data)?;
     let level = options.and_then(|o| o.compress_level.as_deref()).unwrap_or("medium");
 
-    doc.prune_objects();
     progress(25);
 
     if level == "high" {
@@ -50,7 +50,7 @@ pub fn convert(
     }
 
     progress(75);
-    doc.delete_zero_length_streams();
+    pdf_util::finalize(&mut doc); // must come before renumbering: no dangling references
     doc.renumber_objects();
     doc.compress();
 
